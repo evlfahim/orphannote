@@ -48,5 +48,13 @@ npm run build --workspace=@orphanote/obsidian   # produces packages/obsidian/mai
 
 Copy `main.js`, `manifest.json`, and `styles.css` into `<vault>/.obsidian/plugins/orphanote/` to load it.
 
+## Core library
+
+`@orphanote/core` exports a pure markdown parser (`parseNote`, `parseFrontmatter`, `parseTaskMeta`) that extracts frontmatter, headings, wikilinks with aliases, markdown links, inline `#tags`, `- [ ]` tasks (with due/priority/id), and code references from fenced blocks and backticked repo paths. Run its tests with:
+
+```bash
+npx vitest run packages/core/test/parse.test.ts
+```
+
 ## Status
 
