@@ -1,0 +1,9 @@
+{
+  "id": "orphanote",
+  "name": "OrphanNote",
+  "version": "0.1.0",
+  "minAppVersion": "1.4.0",
+  "description": "Find orphan notes and connect them to tasks, code, and other notes with one click.",
+  "author": "OrphanNote",
+  "isDesktopOnly": false
+}

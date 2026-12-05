@@ -1,0 +1,19 @@
+{
+  "name": "@orphanote/obsidian",
+  "version": "0.1.0",
+  "description": "Obsidian plugin wrapper: VaultAdapter over the Obsidian Vault API plus a 'Find orphan notes' command",
+  "type": "commonjs",
+  "license": "MIT",
+  "main": "./main.js",
+  "files": ["main.js", "manifest.json", "styles.css"],
+  "scripts": {
+    "build": "tsup src/main.ts --format cjs --external obsidian --out-dir .",
+    "package": "npm run build"
+  },
+  "dependencies": {
+    "@orphanote/core": "0.1.0"
+  },
+  "devDependencies": {
+    "obsidian": "^1.7.2"
+  }
+}

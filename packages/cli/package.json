@@ -1,0 +1,19 @@
+{
+  "name": "@orphanote/cli",
+  "version": "0.1.0",
+  "description": "OrphanNote command line: scan, suggest, apply, undo, watch",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "orphanote": "./dist/index.js"
+  },
+  "main": "./dist/index.js",
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --clean --target node20",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@orphanote/core": "0.1.0"
+  }
+}

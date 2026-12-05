@@ -1,0 +1,5 @@
+/* OrphanNote plugin styles (placeholder until the modal UI lands). */
+.orphanote-modal .orphanote-reason {
+  color: var(--text-muted);
+  font-size: 0.85em;
+}

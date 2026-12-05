@@ -1,0 +1,28 @@
+{
+  "name": "orphanote",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Local-first orphan note finder that links unlinked notes to tasks, code, and each other with one click",
+  "type": "module",
+  "license": "MIT",
+  "workspaces": [
+    "packages/core",
+    "packages/cli",
+    "packages/web",
+    "packages/obsidian"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "vitest run --passWithNoTests",
+    "lint": "eslint .",
+    "typecheck": "tsc -p packages/core --noEmit && tsc -p packages/cli --noEmit && tsc -p packages/obsidian --noEmit && tsc -p packages/web --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.1",
+    "eslint": "^9.15.0",
+    "tsup": "^8.3.5",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.16.0",
+    "vitest": "^2.1.6"
+  }
+}
