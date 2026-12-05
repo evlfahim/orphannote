@@ -50,4 +50,3 @@ Copy `main.js`, `manifest.json`, and `styles.css` into `<vault>/.obsidian/plugin
 
 ## Status
 
-Step 1 of the plan is complete: the monorepo scaffold (workspaces, tsup, vitest, eslint, root scripts) is in place and `npm test` passes on an empty suite. Core features (parser, indexer, candidate engine, appliers, config, watch mode, full UI) land in subsequent steps — see `SENTRY-PLAN.md`.
