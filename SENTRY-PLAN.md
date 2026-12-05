@@ -34,7 +34,7 @@ Core is a framework-free library exposing `VaultAdapter` (listFiles, readFile, w
 ## Steps
 - [x] 1. Scaffold the npm-workspaces monorepo (packages/core, cli, web, obsidian) with tsup, vitest, eslint and a root `npm test` script; verify with `npm test` passing on an empty suite.
 - [x] 2. Define core types (VaultFile, Note, Link, Task, CodeRef, Candidate, Score, VaultAdapter) in `packages/core/src/types.ts` and add a fixture vault under `packages/core/test/fixtures`; verify with `npx tsc -p packages/core --noEmit`.
-- [ ] 3. Write the markdown parser: frontmatter, headings, `[[wikilinks]]` with aliases, markdown links, `#tags`, `- [ ]` tasks, fenced code blocks; verify with `npx vitest run packages/core/test/parse.test.ts`.
+- [x] 3. Write the markdown parser: frontmatter, headings, `[[wikilinks]]` with aliases, markdown links, `#tags`, `- [ ]` tasks, fenced code blocks; verify with `npx vitest run packages/core/test/parse.test.ts`.
 - [ ] 4. Build the indexer that resolves links and aliases into a graph and classifies orphans (no inbound, no outbound, stub); verify with `npx vitest run packages/core/test/orphans.test.ts`.
 - [ ] 5. Implement the candidate engine (BM25 + tag/frontmatter overlap + filename fuzzy + code identifier + task keyword) returning weighted scores with reason strings; verify with `npx vitest run packages/core/test/suggest.test.ts` against golden scores.
 - [ ] 6. Implement pure link appliers for inline mention, `## Linked from` section, and frontmatter field, each returning `{patched, diff}` plus an undo journal entry; verify with `npx vitest run packages/core/test/apply.test.ts`.
