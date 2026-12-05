@@ -32,7 +32,7 @@ TypeScript + Node 20 monorepo (npm workspaces): packages/core (pure TS, zero Obs
 Core is a framework-free library exposing `VaultAdapter` (listFiles, readFile, writeFile, resolvePath) and pure functions `index`, `findOrphans`, `suggest`, `applyLink`. packages/obsidian implements VaultAdapter over Obsidian's `Vault`/`TFile` API, registers a 'Find orphan notes' command that opens a modal rendering the same ranked list, and calls `applyLink` then `vault.modifyFile` — so the plugin is a ~200-line shell and the same core powers the CLI and web UI.
 
 ## Steps
-- [ ] 1. Scaffold the npm-workspaces monorepo (packages/core, cli, web, obsidian) with tsup, vitest, eslint and a root `npm test` script; verify with `npm test` passing on an empty suite.
+- [x] 1. Scaffold the npm-workspaces monorepo (packages/core, cli, web, obsidian) with tsup, vitest, eslint and a root `npm test` script; verify with `npm test` passing on an empty suite.
 - [ ] 2. Define core types (VaultFile, Note, Link, Task, CodeRef, Candidate, Score, VaultAdapter) in `packages/core/src/types.ts` and add a fixture vault under `packages/core/test/fixtures`; verify with `npx tsc -p packages/core --noEmit`.
 - [ ] 3. Write the markdown parser: frontmatter, headings, `[[wikilinks]]` with aliases, markdown links, `#tags`, `- [ ]` tasks, fenced code blocks; verify with `npx vitest run packages/core/test/parse.test.ts`.
 - [ ] 4. Build the indexer that resolves links and aliases into a graph and classifies orphans (no inbound, no outbound, stub); verify with `npx vitest run packages/core/test/orphans.test.ts`.
