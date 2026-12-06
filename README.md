@@ -50,10 +50,13 @@ Copy `main.js`, `manifest.json`, and `styles.css` into `<vault>/.obsidian/plugin
 
 ## Core library
 
-`@orphanote/core` exports a pure markdown parser (`parseNote`, `parseFrontmatter`, `parseTaskMeta`) that extracts frontmatter, headings, wikilinks with aliases, markdown links, inline `#tags`, `- [ ]` tasks (with due/priority/id), and code references from fenced blocks and backticked repo paths. Run its tests with:
+`@orphanote/core` exports a pure markdown parser (`parseNote`, `parseFrontmatter`, `parseTaskMeta`) that extracts frontmatter, headings, wikilinks with aliases, markdown links, inline `#tags`, `- [ ]` tasks (with due/priority/id), and code references from fenced blocks and backticked repo paths.
+
+It also exports an indexer (`index`, `indexVault`, `findOrphans`) that resolves wikilinks/markdown links/aliases into a graph and classifies orphan notes (`no-inbound`, `no-outbound`, `isolated`, `alias-only`, `stub`). Run the tests with:
 
 ```bash
 npx vitest run packages/core/test/parse.test.ts
+npx vitest run packages/core/test/orphans.test.ts
 ```
 
 ## Status

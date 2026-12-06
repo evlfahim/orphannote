@@ -94,7 +94,7 @@ describe("index (fixture vault)", () => {
     expect(delta).toBeDefined();
     expect(delta!.kinds).toEqual(["alias-only", "stub"]);
     expect(delta!.inbound).toBe(1);
-    expect(delta!.outbound).toBe(2); // [[epsilon]] appears twice in the prose
+    expect(delta!.outbound).toBe(2); // [[beta]] appears twice in the prose
 
     // epsilon: links out, but nothing links to it -> no-inbound (and it is short).
     const epsilon = byPath.get("notes/epsilon.md");
@@ -126,10 +126,11 @@ describe("findOrphans (unit)", () => {
       link("b.md", "a", "a.md", { alias: "the A note" }),
     ];
     const reports = findOrphans(notes, links, { stubBytes: 0 });
-    // a: inbound only via alias mentions. b: fully linked.
+    // b: inbound only via alias mentions ("Bee"). a: has a canonical [[a]]
+    // inbound, so it is not flagged.
     const byPath = new Map(reports.map((r) => [r.path, r]));
-    expect(byPath.get("a.md")!.kinds).toEqual(["alias-only"]);
-    expect(byPath.has("b.md")).toBe(false);
+    expect(byPath.get("b.md")!.kinds).toEqual(["alias-only"]);
+    expect(byPath.has("a.md")).toBe(false);
   });
 
   it("does not flag alias-only when the note is linked by its title", () => {
@@ -143,7 +144,9 @@ describe("findOrphans (unit)", () => {
       link("b.md", "a", "a.md", { alias: "Bee" }),
     ];
     const reports = findOrphans(notes, links, { stubBytes: 0 });
-    expect(reports.map((r) => r.path)).toEqual(["a.md"]);
+    // a is linked by its canonical title ([[a]]), so only b (alias-only)
+    // is flagged.
+    expect(reports.map((r) => r.path)).toEqual(["b.md"]);
   });
 
   it("respects rule overrides", () => {

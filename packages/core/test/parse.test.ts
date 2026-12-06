@@ -84,12 +84,16 @@ describe("parseNote", () => {
   });
 
   it("extracts wikilinks with and without aliases", () => {
-    const note = parseNote("notes/delta.md", fixture("notes/delta.md"));
-    const wikilinks = note.links.filter((l) => l.kind === "wikilink");
-    expect(wikilinks).toEqual([
-      { source: "notes/delta.md", target: "epsilon", kind: "wikilink", line: 2 },
-      { source: "notes/delta.md", target: "delta", alias: "the delta note", kind: "wikilink", line: 3 },
-      { source: "notes/delta.md", target: "epsilon", kind: "wikilink", line: 3 },
+    const aliased = parseNote("notes/epsilon.md", fixture("notes/epsilon.md"));
+    expect(aliased.links.filter((l) => l.kind === "wikilink")).toEqual([
+      { source: "notes/epsilon.md", target: "delta", alias: "the delta note", kind: "wikilink", line: 2 },
+      { source: "notes/epsilon.md", target: "alpha", kind: "wikilink", line: 2 },
+    ]);
+
+    const plain = parseNote("notes/delta.md", fixture("notes/delta.md"));
+    expect(plain.links.filter((l) => l.kind === "wikilink")).toEqual([
+      { source: "notes/delta.md", target: "beta", kind: "wikilink", line: 3 },
+      { source: "notes/delta.md", target: "beta", kind: "wikilink", line: 3 },
     ]);
   });
 
