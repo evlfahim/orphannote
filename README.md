@@ -18,11 +18,12 @@ npm workspaces monorepo (TypeScript + Node 20+):
 ## Getting started
 
 ```bash
-npm install        # install all workspaces
+npm install        # install all workspaces (Node 20+)
 npm run build      # build all packages (tsup for core/cli/obsidian, vite for web)
-npm test           # vitest across all packages (passes with no tests yet)
+npm test           # vitest across all packages
 npm run lint       # eslint (flat config, typescript-eslint)
 npm run typecheck  # tsc --noEmit for every package
+npm run bench      # 5,000-note synthetic vault benchmark (see Benchmark below)
 ```
 
 ## CLI usage
@@ -149,5 +150,26 @@ npx tsx bench/run.ts   # plain-node harness printing a timing report
 
 The vault is generated deterministically (`bench/generate.ts`, seeded PRNG): 5,000 markdown notes across five folders with frontmatter, tags, headings, wikilinks, tasks, and fenced code blocks, plus three code files. `bench/scenarios.ts` holds the pure scenario functions; `bench/suites.bench.ts` wraps them in vitest bench suites that throw on budget overrun.
 
+## Turn it into a plugin (step by step)
+
+The core is a framework-free library: it never touches Node APIs, the DOM, or Obsidian. Everything it needs is the four-method `VaultAdapter` interface (`listFiles`, `readFile`, `writeFile`, `resolvePath`, plus `exists`) and the pure functions `indexVault`, `findOrphans`, `suggest`, and `applyLink`. That is why the same engine powers the CLI, the web UI, and the Obsidian plugin. To wrap it for a new host:
+
+1. **Implement `VaultAdapter` for your host.** Map the four methods onto your environment's file APIs: list candidate files (markdown + code), read full contents, write full contents (creating parents when needed), and resolve a `[[link target]]` to a concrete vault path (exact path first, then basename/alias fallback). See `packages/obsidian/src/vault.ts` for a ~150-line reference implementation over Obsidian's `Vault`/`TFile` API.
+2. **Load config.** Read your host's config file (or embed defaults) and pass the raw JSON string to core `loadConfig` — it validates, merges defaults, and never throws on malformed input.
+3. **Index and find orphans.** Call `indexVault(adapter, { config })` (or `indexVaultIncremental` with an mtime cache for large vaults), then `findOrphans(index)` to get the flagged notes with their orphan kinds.
+4. **Rank candidates.** Call `suggest(index, orphan, { minScore, limit })` — each candidate carries a score, an apply strategy, and human-readable reason strings ("shares 3 tags", "matches fn parseChunk in src/chunk.ts", "task #2024-11 due").
+5. **Apply with one click.** Call `applyLink(index, candidate, adapter, { strategy })` — it returns `{patched, diff}` and records an `UndoJournal` entry, so you can show a dry-run diff first and restore later. `applyCandidates` does the same for batch mode above a confidence threshold.
+6. **Render.** Your UI only draws what the core returns: the orphan list, the ranked candidates with reasons, and the diff. No scoring logic belongs in the host layer.
+
+The shipped Obsidian plugin (`packages/obsidian`) follows exactly these six steps and stays a thin shell: `main.ts` registers the "Find orphan notes" and "Undo last link" commands, `modal.ts` renders the ranked list and wires the Link buttons, `vault.ts` is the adapter. To build it:
+
+```bash
+npm run package --workspace packages/obsidian   # bundles main.js (ESM + CJS-safe)
+```
+
+Then copy `main.js`, `manifest.json`, and `styles.css` into `<vault>/.obsidian/plugins/orphanote/` and enable the plugin in Obsidian's community-plugin settings (developer mode).
+
 ## Status
+
+All 13 plan steps are complete: core engine, CLI, web UI, Obsidian plugin, config, incremental reindexing, and the 5,000-note benchmark. `npm test` (134 tests) and `npm run lint` are green.
 
