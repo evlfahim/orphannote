@@ -1,5 +1,82 @@
-/* OrphanNote plugin styles (placeholder until the modal UI lands). */
-.orphanote-modal .orphanote-reason {
+/* OrphanNote plugin styles. */
+
+.orphanote-modal {
+  max-width: 720px;
+}
+
+.orphanote-summary {
+  color: var(--text-muted);
+}
+
+.orphanote-orphan {
+  margin-bottom: 1.25em;
+  padding-bottom: 0.75em;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.orphanote-orphan h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  margin: 0 0 0.4em 0;
+}
+
+.orphanote-kinds {
+  color: var(--text-muted);
+  font-size: 0.8em;
+  font-weight: normal;
+}
+
+.orphanote-strategy-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  margin-bottom: 0.4em;
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+
+.orphanote-candidates {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.orphanote-candidate {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+  padding: 0.35em 0;
+}
+
+.orphanote-candidate-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+}
+
+.orphanote-target {
+  flex: 1;
+  cursor: pointer;
+  color: var(--text-accent);
+}
+
+.orphanote-target:hover {
+  text-decoration: underline;
+}
+
+.orphanote-score {
+  min-width: 3em;
+  text-align: right;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.orphanote-reason {
   color: var(--text-muted);
   font-size: 0.85em;
+}
+
+.orphanote-undo-row {
+  margin-top: 1em;
 }

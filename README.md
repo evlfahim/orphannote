@@ -113,10 +113,16 @@ npx vitest run --dir packages/web
 ## Obsidian plugin
 
 ```bash
-npm run build --workspace=@orphanote/obsidian   # produces packages/obsidian/main.js
+npm run package --workspace packages/obsidian   # produces packages/obsidian/main.js
 ```
 
 Copy `main.js`, `manifest.json`, and `styles.css` into `<vault>/.obsidian/plugins/orphanote/` to load it.
+
+The plugin is a thin shell over the core: `ObsidianVaultAdapter` implements the core `VaultAdapter` over Obsidian's `Vault`/`TFile` API (listing markdown/code files, reading/writing via `Vault.read`/`Vault.modify`, resolving link targets through `MetadataCache`), and the "Find orphan notes" command opens a modal that runs the same pipeline as the CLI — `indexVault` → `suggest` → `applyLink` — rendering each orphan note with up to five ranked candidates, their score and reason strings, a strategy selector (inline / section / frontmatter), and a one-click **Link** button. Every application is recorded in a shared `UndoJournal`, restorable via the "Undo last link" command or the button in the modal. An optional `.orphanrc.json` at the vault root configures ignore globs, min score, orphan rules, and per-folder strategies.
+
+```bash
+npx vitest run packages/obsidian/test/vault.test.ts   # adapter tests over a fake Vault API
+```
 
 ## Core library
 

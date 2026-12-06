@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+
 import { defineConfig } from "vitest/config";
 
 // Include patterns use `**/` prefixes so they resolve correctly whether vitest
@@ -8,5 +10,13 @@ export default defineConfig({
   test: {
     include: ["**/test/**/*.test.ts", "**/src/**/*.test.ts"],
     environment: "node",
+    // The `obsidian` package ships only type declarations (no runtime entry),
+    // so tests must alias it to a stub module.
+    alias: [
+      {
+        find: /^obsidian$/,
+        replacement: fileURLToPath(new URL("./test/obsidian-stub.ts", import.meta.url)),
+      },
+    ],
   },
 });
