@@ -17,13 +17,16 @@ import path from "node:path";
 import process from "node:process";
 import {
   applyCandidates,
-  DEFAULT_CONFIG,
   indexVault,
+  loadConfig,
+  makeIgnorePredicate,
+  strategyFor,
   suggest,
   UndoJournal,
   VERSION,
   type ApplyStrategy,
   type Candidate,
+  type OrphanNoteConfig,
   type UndoEntry,
   type VaultAdapter,
 } from "@orphanote/core";
@@ -41,15 +44,29 @@ interface CommonOpts {
   minScore?: string;
   limit?: string;
   strategy?: ApplyStrategy;
+  config?: string;
 }
 
-function makeAdapter(opts: CommonOpts): VaultAdapter {
+/** Load `.orphanrc.json` from the vault (or an explicit --config path). */
+async function loadVaultConfig(opts: CommonOpts): Promise<OrphanNoteConfig> {
+  const file = opts.config ?? path.join(path.resolve(opts.vault), ".orphanrc.json");
+  let raw: string | null = null;
+  try {
+    raw = await readFile(file, "utf8");
+  } catch {
+    raw = null;
+  }
+  return loadConfig(raw);
+}
+
+function makeAdapter(opts: CommonOpts, config: OrphanNoteConfig): VaultAdapter {
   const root = path.resolve(opts.vault);
-  return new FsVaultAdapter(root);
+  return new FsVaultAdapter(root, makeIgnorePredicate(config.ignore));
 }
 
-function minScoreOf(opts: CommonOpts): number {
-  return opts.minScore !== undefined ? Number(opts.minScore) : DEFAULT_CONFIG.minScore;
+/** Effective min-score: CLI flag wins, else config, else default. */
+function minScoreOf(opts: CommonOpts, config: OrphanNoteConfig): number {
+  return opts.minScore !== undefined ? Number(opts.minScore) : config.minScore;
 }
 
 function limitOf(opts: CommonOpts): number | undefined {
@@ -66,8 +83,9 @@ function fail(message: string): never {
 /* ------------------------------------------------------------------ */
 
 async function runScan(opts: CommonOpts): Promise<void> {
-  const adapter = makeAdapter(opts);
-  const index = await indexVault(adapter);
+  const config = await loadVaultConfig(opts);
+  const adapter = makeAdapter(opts, config);
+  const index = await indexVault(adapter, { rules: config.orphan });
   const report = envelope("scan", opts.vault, {
     notes: index.notes.size,
     codeFiles: index.code.size,
@@ -92,12 +110,17 @@ async function runScan(opts: CommonOpts): Promise<void> {
 /* ------------------------------------------------------------------ */
 
 async function runSuggest(opts: CommonOpts): Promise<void> {
-  const adapter = makeAdapter(opts);
-  const index = await indexVault(adapter);
+  const config = await loadVaultConfig(opts);
+  const adapter = makeAdapter(opts, config);
+  const index = await indexVault(adapter, { rules: config.orphan });
   const candidates = suggest(index, {
-    minScore: minScoreOf(opts),
+    minScore: minScoreOf(opts, config),
     limitPerSource: limitOf(opts),
   });
+  // Apply per-folder strategies from config to each candidate.
+  for (const c of candidates) {
+    c.strategy = strategyFor(c.source, config.strategies, c.strategy);
+  }
   const report = envelope("suggest", opts.vault, {
     orphans: index.orphans.length,
     candidates,
@@ -128,17 +151,21 @@ interface ApplyOpts extends CommonOpts {
 }
 
 async function runApply(opts: ApplyOpts): Promise<void> {
-  const adapter = makeAdapter(opts);
-  const index = await indexVault(adapter);
+  const config = await loadVaultConfig(opts);
+  const adapter = makeAdapter(opts, config);
+  const index = await indexVault(adapter, { rules: config.orphan });
 
   let requests: Candidate[];
   if (opts.source !== undefined && opts.target !== undefined) {
     requests = [{ source: opts.source, target: opts.target, score: { total: 1, components: {}, reasons: ["explicit pair"] }, strategy: opts.strategy ?? "inline" }];
   } else {
     const candidates = suggest(index, {
-      minScore: minScoreOf(opts),
+      minScore: minScoreOf(opts, config),
       limitPerSource: limitOf(opts),
     });
+    for (const c of candidates) {
+      c.strategy = strategyFor(c.source, config.strategies, c.strategy);
+    }
     requests = opts.all ? candidates : candidates.slice(0, limitOf(opts) ?? candidates.length);
   }
 
@@ -155,6 +182,7 @@ async function runApply(opts: ApplyOpts): Promise<void> {
 
   const result = await applyCandidates(adapter, applyRequests, {
     strategy: opts.strategy,
+    frontmatterField: config.frontmatterField,
     dryRun: opts.dryRun ?? false,
   });
 
@@ -227,7 +255,8 @@ interface UndoOpts extends CommonOpts {
 }
 
 async function runUndo(opts: UndoOpts): Promise<void> {
-  const adapter = makeAdapter(opts);
+  const config = await loadVaultConfig(opts);
+  const adapter = makeAdapter(opts, config);
   const journal = await readJournal(opts.vault);
   if (journal.size === 0) {
     process.stdout.write("Nothing to undo: the journal is empty.\n");
@@ -265,8 +294,9 @@ interface WatchOpts extends CommonOpts {
  * everywhere chokidar's native bindings might not.
  */
 async function runWatch(opts: WatchOpts): Promise<void> {
+  const config = await loadVaultConfig(opts);
   const root = path.resolve(opts.vault);
-  const adapter = makeAdapter(opts);
+  const adapter = makeAdapter(opts, config);
   const debounceMs = opts.interval !== undefined ? Number(opts.interval) : 300;
 
   let timer: NodeJS.Timeout | undefined;
@@ -276,7 +306,7 @@ async function runWatch(opts: WatchOpts): Promise<void> {
     if (scanning) return;
     scanning = true;
     try {
-      const index = await indexVault(adapter);
+      const index = await indexVault(adapter, { rules: config.orphan });
       const report = envelope("watch", opts.vault, {
         notes: index.notes.size,
         orphans: index.orphans,
@@ -335,6 +365,7 @@ program
   .requiredOption("--vault <path>", "vault directory")
   .option("--json", "print the JSON report to stdout")
   .option("--report <path>", "report file path (default: <vault>/.orphanote/report.json)")
+  .option("--config <path>", "config file (default: <vault>/.orphanrc.json)")
   .action((opts: CommonOpts) => void runScan(opts));
 
 program
@@ -343,7 +374,8 @@ program
   .requiredOption("--vault <path>", "vault directory")
   .option("--json", "print the JSON report to stdout")
   .option("--report <path>", "report file path")
-  .option("--min-score <n>", "minimum candidate score (default 0.2)")
+  .option("--config <path>", "config file (default: <vault>/.orphanrc.json)")
+  .option("--min-score <n>", "minimum candidate score (default from config)")
   .option("--limit <n>", "max candidates per source note")
   .action((opts: CommonOpts) => void runSuggest(opts));
 
@@ -353,6 +385,7 @@ program
   .requiredOption("--vault <path>", "vault directory")
   .option("--json", "print the JSON report to stdout")
   .option("--report <path>", "report file path")
+  .option("--config <path>", "config file (default: <vault>/.orphanrc.json)")
   .option("--min-score <n>", "minimum candidate score")
   .option("--limit <n>", "max candidates per source note")
   .option("--strategy <name>", "inline | section | frontmatter")
@@ -368,6 +401,7 @@ program
   .requiredOption("--vault <path>", "vault directory")
   .option("--json", "print the JSON report to stdout")
   .option("--report <path>", "report file path")
+  .option("--config <path>", "config file (default: <vault>/.orphanrc.json)")
   .option("--count <n>", "number of journal entries to undo (default 1)")
   .action((opts: UndoOpts) => void runUndo(opts));
 
@@ -377,6 +411,7 @@ program
   .requiredOption("--vault <path>", "vault directory")
   .option("--json", "print the JSON report to stdout")
   .option("--report <path>", "report file path")
+  .option("--config <path>", "config file (default: <vault>/.orphanrc.json)")
   .option("--interval <ms>", "debounce interval in ms (default 300)")
   .action((opts: WatchOpts) => void runWatch(opts));
 

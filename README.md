@@ -49,6 +49,42 @@ node packages/cli/dist/index.js watch --vault <vault>
 
 Every command writes a JSON report to `<vault>/.orphanote/report.json` (override with `--report <path>`); `--json` prints the same report to stdout. `apply` records an undo journal at `<vault>/.orphanote/undo.json` that `undo` replays.
 
+## Configuration (`.orphanrc.json`)
+
+Every command loads `<vault>/.orphanrc.json` automatically (override with `--config <path>`). All fields are optional; missing values fall back to defaults.
+
+```json
+{
+  "ignore": ["templates/**", "*.tmp.md", "archive/*"],
+  "minScore": 0.3,
+  "orphan": {
+    "noInbound": true,
+    "noOutbound": true,
+    "aliasOnly": true,
+    "stubBytes": 200
+  },
+  "strategies": {
+    "notes": "section",
+    "projects/active": "frontmatter",
+    "": "inline"
+  },
+  "frontmatterField": "links"
+}
+```
+
+| Field | Meaning | Default |
+| --- | --- | --- |
+| `ignore` | Glob patterns skipped during indexing (`**`, `*`, `?`, `{a,b}`; a bare `dir` or `dir/` matches everything under it). `.orphanote/` and dotfolders are always skipped. | `[".obsidian/**", ".git/**", "node_modules/**"]` |
+| `minScore` | Minimum candidate score to suggest (0–1). CLI `--min-score` overrides it. | `0.2` |
+| `orphan.noInbound` | Flag notes with zero inbound links. | `true` |
+| `orphan.noOutbound` | Flag notes with zero outbound links. | `true` |
+| `orphan.aliasOnly` | Flag notes mentioned only via alias. | `true` |
+| `orphan.stubBytes` | Byte size below which a note counts as a stub (0 disables). | `200` |
+| `strategies` | Per-folder apply strategy (`inline`, `section`, `frontmatter`); longest folder-prefix key wins, `""` is the vault-root default. | `{}` (inline) |
+| `frontmatterField` | Frontmatter field used by the `frontmatter` strategy. | `"links"` |
+
+The core exposes the same machinery as pure functions — `loadConfig`, `parseConfig`, `mergeConfig`, `globToRegExp`, `matchGlob`, `makeIgnorePredicate`, `strategyFor` — so the web UI and Obsidian plugin can reuse it without Node APIs.
+
 ## Web UI usage
 
 ```bash
@@ -75,6 +111,7 @@ npx vitest run packages/core/test/parse.test.ts
 npx vitest run packages/core/test/orphans.test.ts
 npx vitest run packages/core/test/suggest.test.ts
 npx vitest run packages/core/test/apply.test.ts
+npx vitest run packages/core/test/config.test.ts
 ```
 
 ## Status
