@@ -46,6 +46,6 @@ Core is a framework-free library exposing `VaultAdapter` (listFiles, readFile, w
 - [x] 12. Add a 5,000-note synthetic vault benchmark asserting full index under 10s and incremental reindex under 1s; verify with `npm run bench`.
 - [x] 13. Write README.md with install, CLI usage, web UI usage, config reference, and a step-by-step 'turn it into a plugin' section; verify with `npm test && npm run lint` green.
 - [x] 14. Fix the mtime cache bug so code files (chunk.ts, split.py) store mtimeMs and watch mode reuses unchanged files instead of reporting all as changed
-- [ ] 15. Run npm run bench and confirm the 5,000-note index-under-10s and incremental-under-1s claims
+- [x] 15. Run npm run bench and confirm the 5,000-note index-under-10s and incremental-under-1s claims
 - [ ] 16. Manually exercise the Preact web UI (orphan list, ranked candidates, diff preview, one-click link) end-to-end
 - [ ] 17. Add tests for edge cases: missing vault, malformed .orphanrc.json, and empty vault

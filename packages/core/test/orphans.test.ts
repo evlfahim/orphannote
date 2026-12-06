@@ -89,10 +89,11 @@ describe("index (fixture vault)", () => {
     expect(gamma!.inbound).toBe(0);
     expect(gamma!.outbound).toBe(0);
 
-    // delta: inbound only via alias mention -> alias-only (and it is short).
+    // delta: inbound only via alias mention; alias-only is off by default,
+    // so only the stub kind applies.
     const delta = byPath.get("notes/delta.md");
     expect(delta).toBeDefined();
-    expect(delta!.kinds).toEqual(["alias-only", "stub"]);
+    expect(delta!.kinds).toEqual(["stub"]);
     expect(delta!.inbound).toBe(1);
     expect(delta!.outbound).toBe(2); // [[beta]] appears twice in the prose
 
@@ -125,7 +126,7 @@ describe("findOrphans (unit)", () => {
       link("b.md", "a", "a.md"),
       link("b.md", "a", "a.md", { alias: "the A note" }),
     ];
-    const reports = findOrphans(notes, links, { stubBytes: 0 });
+    const reports = findOrphans(notes, links, { stubBytes: 0, aliasOnly: true });
     // b: inbound only via alias mentions ("Bee"). a: has a canonical [[a]]
     // inbound, so it is not flagged.
     const byPath = new Map(reports.map((r) => [r.path, r]));
@@ -143,7 +144,7 @@ describe("findOrphans (unit)", () => {
       link("b.md", "a", "a.md"),
       link("b.md", "a", "a.md", { alias: "Bee" }),
     ];
-    const reports = findOrphans(notes, links, { stubBytes: 0 });
+    const reports = findOrphans(notes, links, { stubBytes: 0, aliasOnly: true });
     // a is linked by its canonical title ([[a]]), so only b (alias-only)
     // is flagged.
     expect(reports.map((r) => r.path)).toEqual(["b.md"]);

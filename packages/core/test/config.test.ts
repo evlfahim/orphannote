@@ -46,7 +46,7 @@ describe("loadConfig defaults", () => {
     const cfg = loadConfig(null);
     expect(cfg.ignore).toContain(".obsidian/**");
     expect(cfg.minScore).toBe(0.2);
-    expect(cfg.orphan).toEqual({ noInbound: true, noOutbound: true, aliasOnly: true, stubBytes: 200 });
+    expect(cfg.orphan).toEqual({ noInbound: true, noOutbound: true, aliasOnly: false, stubBytes: 200 });
     expect(cfg.strategies).toEqual({});
     expect(cfg.frontmatterField).toBe("links");
   });

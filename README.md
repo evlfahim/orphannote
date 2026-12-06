@@ -83,7 +83,7 @@ Every command loads `<vault>/.orphanrc.json` automatically (override with `--con
 | `minScore` | Minimum candidate score to suggest (0–1). CLI `--min-score` overrides it. | `0.2` |
 | `orphan.noInbound` | Flag notes with zero inbound links. | `true` |
 | `orphan.noOutbound` | Flag notes with zero outbound links. | `true` |
-| `orphan.aliasOnly` | Flag notes mentioned only via alias. | `true` |
+| `orphan.aliasOnly` | Flag notes mentioned only via alias. | `false` |
 | `orphan.stubBytes` | Byte size below which a note counts as a stub (0 disables). | `200` |
 | `strategies` | Per-folder apply strategy (`inline`, `section`, `frontmatter`); longest folder-prefix key wins, `""` is the vault-root default. | `{}` (inline) |
 | `frontmatterField` | Frontmatter field used by the `frontmatter` strategy. | `"links"` |
@@ -150,6 +150,8 @@ npx tsx bench/run.ts   # plain-node harness printing a timing report
 
 The vault is generated deterministically (`bench/generate.ts`, seeded PRNG): 5,000 markdown notes across five folders with frontmatter, tags, headings, wikilinks, tasks, and fenced code blocks, plus three code files. `bench/scenarios.ts` holds the pure scenario functions; `bench/suites.bench.ts` wraps them in vitest bench suites that throw on budget overrun.
 
+Latest verified run (2026-12-06): full index **0.40s** (budget 10s), incremental reindex **0.41s** (budget 1s) with 1 file re-read and 5,002 cached files reused.
+
 ## Turn it into a plugin (step by step)
 
 The core is a framework-free library: it never touches Node APIs, the DOM, or Obsidian. Everything it needs is the four-method `VaultAdapter` interface (`listFiles`, `readFile`, `writeFile`, `resolvePath`, plus `exists`) and the pure functions `indexVault`, `findOrphans`, `suggest`, and `applyLink`. That is why the same engine powers the CLI, the web UI, and the Obsidian plugin. To wrap it for a new host:
@@ -171,5 +173,5 @@ Then copy `main.js`, `manifest.json`, and `styles.css` into `<vault>/.obsidian/p
 
 ## Status
 
-All 13 plan steps are complete: core engine, CLI, web UI, Obsidian plugin, config, incremental reindexing, and the 5,000-note benchmark. `npm test` (134 tests) and `npm run lint` are green.
+All 13 plan steps are complete: core engine, CLI, web UI, Obsidian plugin, config, incremental reindexing, and the 5,000-note benchmark. `npm test` (136 tests) and `npm run lint` are green.
 

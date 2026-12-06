@@ -255,7 +255,8 @@ export interface OrphanRules {
   noInbound: boolean;
   /** Flag notes with zero outbound links. Default true. */
   noOutbound: boolean;
-  /** Flag notes mentioned only via alias. Default true. */
+  /** Flag notes mentioned only via alias. Default false (a heuristic that
+   *  over-flags path-style links like `[[notes/foo]]`). */
   aliasOnly: boolean;
   /** Byte size below which a note counts as a stub. Default 200. */
   stubBytes: number;
@@ -282,7 +283,7 @@ export const DEFAULT_CONFIG: OrphanNoteConfig = {
   orphan: {
     noInbound: true,
     noOutbound: true,
-    aliasOnly: true,
+    aliasOnly: false,
     stubBytes: 200,
   },
   strategies: {},
