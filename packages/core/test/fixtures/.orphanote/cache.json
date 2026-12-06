@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "files": {
+    "README.md": {
+      "mtimeMs": 1796549415407.3906,
+      "sizeBytes": 1209
+    },
+    "notes/alpha.md": {
+      "mtimeMs": 1796493879956.1772,
+      "sizeBytes": 503
+    },
+    "notes/beta.md": {
+      "mtimeMs": 1796493879983.0166,
+      "sizeBytes": 258
+    },
+    "notes/delta.md": {
+      "mtimeMs": 1796549415363.376,
+      "sizeBytes": 186
+    },
+    "notes/epsilon.md": {
+      "mtimeMs": 1796549428315.3096,
+      "sizeBytes": 195
+    },
+    "notes/gamma.md": {
+      "mtimeMs": 1796549805809.8616,
+      "sizeBytes": 128
+    },
+    "code/chunk.ts": {
+      "sizeBytes": 286
+    },
+    "code/split.py": {
+      "sizeBytes": 112
+    }
+  }
+}

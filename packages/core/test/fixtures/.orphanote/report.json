@@ -1,0 +1,63 @@
+{
+  "command": "watch",
+  "vault": "/work/orphannote/packages/core/test/fixtures",
+  "generatedAt": "2026-12-06T09:36:49.199Z",
+  "notes": 6,
+  "orphans": [
+    {
+      "path": "README.md",
+      "kinds": [
+        "no-inbound"
+      ],
+      "inbound": 0,
+      "outbound": 1,
+      "sizeBytes": 1209
+    },
+    {
+      "path": "notes/delta.md",
+      "kinds": [
+        "alias-only",
+        "stub"
+      ],
+      "inbound": 2,
+      "outbound": 2,
+      "sizeBytes": 186
+    },
+    {
+      "path": "notes/epsilon.md",
+      "kinds": [
+        "no-inbound",
+        "stub"
+      ],
+      "inbound": 0,
+      "outbound": 2,
+      "sizeBytes": 195
+    },
+    {
+      "path": "notes/gamma.md",
+      "kinds": [
+        "no-inbound",
+        "no-outbound",
+        "isolated",
+        "stub"
+      ],
+      "inbound": 0,
+      "outbound": 0,
+      "sizeBytes": 128
+    }
+  ],
+  "incremental": {
+    "read": [
+      "README.md",
+      "code/chunk.ts",
+      "code/split.py",
+      "notes/alpha.md",
+      "notes/beta.md",
+      "notes/delta.md",
+      "notes/epsilon.md",
+      "notes/gamma.md"
+    ],
+    "reused": 0,
+    "removed": []
+  }
+}
