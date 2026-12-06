@@ -6,7 +6,7 @@
  * default) using the pure @orphanote/core engine — no network calls.
  */
 
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { JSX } from "preact";
 import type { ApplyStrategy } from "@orphanote/core";
 import { Session, type CandidateView, type SessionState } from "./session.js";
@@ -113,23 +113,35 @@ export function App({ session: provided }: { session?: Session } = {}): JSX.Elem
     }
   };
 
+  // Refs keep the keyboard handler's closure current without re-registering
+  // the listener on every render: one stable handler for the app's lifetime.
+  const viewsRef = useRef<readonly CandidateView[]>([]);
+  const focusedRef = useRef(0);
+  const acceptRef = useRef<(view: CandidateView) => void>(() => {});
+  const skipRef = useRef<(view: CandidateView) => void>(() => {});
+  viewsRef.current = views;
+  focusedRef.current = focused;
+  acceptRef.current = (view) => void accept(view);
+  skipRef.current = skip;
+
   // Keyboard: a = accept focused, s = skip focused, j/↓ = next, k/↑ = prev.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
-      const view = views[focused];
+      const currentViews = viewsRef.current;
+      const view = currentViews[focusedRef.current];
       switch (e.key) {
         case "a":
-          if (view && !view.accepted && !view.skipped) void accept(view);
+          if (view && !view.accepted && !view.skipped) acceptRef.current(view);
           break;
         case "s":
-          if (view && !view.skipped) skip(view);
+          if (view && !view.skipped) skipRef.current(view);
           break;
         case "j":
         case "ArrowDown":
-          setFocused((f) => Math.min(f + 1, Math.max(0, views.length - 1)));
+          setFocused((f) => Math.min(f + 1, Math.max(0, currentViews.length - 1)));
           break;
         case "k":
         case "ArrowUp":
@@ -142,7 +154,7 @@ export function App({ session: provided }: { session?: Session } = {}): JSX.Elem
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, []);
 
   const orphanCount = state?.orphans.length ?? 0;
   const candidateCount = state ? [...state.bySource.values()].reduce((n, list) => n + list.length, 0) : 0;

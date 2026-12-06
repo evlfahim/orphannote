@@ -8,7 +8,7 @@ import { defineConfig } from "vitest/config";
 // package's own test folder).
 export default defineConfig({
   test: {
-    include: ["**/test/**/*.test.ts", "**/src/**/*.test.ts"],
+    include: ["**/test/**/*.test.ts?(x)", "**/src/**/*.test.ts?(x)"],
     environment: "node",
     // The `obsidian` package ships only type declarations (no runtime entry),
     // so tests must alias it to a stub module.
