@@ -42,6 +42,6 @@ Core is a framework-free library exposing `VaultAdapter` (listFiles, readFile, w
 - [x] 8. Add `.orphanrc.json` config loading with ignore globs, min-score, orphan rules and per-folder strategies; verify with `npx vitest run packages/core/test/config.test.ts`.
 - [x] 9. Add incremental reindexing with an mtime cache and chokidar watch mode; verify with `node packages/cli/dist/index.js watch --vault packages/core/test/fixtures` reporting a changed file on edit.
 - [x] 10. Build the Preact+Vite web UI: orphan list, ranked candidates with reasons, diff preview, one-click link, keyboard accept/skip; verify with `npm run build --workspace packages/web && npx vitest run --dir packages/web`.
-- [ ] 11. Write packages/obsidian: VaultAdapter over the Obsidian Vault API, a 'Find orphan notes' command, and a modal that reuses core `suggest`/`applyLink`; verify with `npm run package --workspace packages/obsidian` producing `main.js`.
+- [x] 11. Write packages/obsidian: VaultAdapter over the Obsidian Vault API, a 'Find orphan notes' command, and a modal that reuses core `suggest`/`applyLink`; verify with `npm run package --workspace packages/obsidian` producing `main.js`.
 - [ ] 12. Add a 5,000-note synthetic vault benchmark asserting full index under 10s and incremental reindex under 1s; verify with `npm run bench`.
 - [ ] 13. Write README.md with install, CLI usage, web UI usage, config reference, and a step-by-step 'turn it into a plugin' section; verify with `npm test && npm run lint` green.
