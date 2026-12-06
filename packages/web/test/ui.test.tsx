@@ -46,25 +46,39 @@ const $$ = (sel: string): Element[] => [...document.querySelectorAll(sel)];
 const text = (sel: string): string => $(sel)?.textContent ?? "";
 
 /**
- * Press a key the way the App's global handler listens for it.
- *
- * happy-dom does not reliably deliver dispatched KeyboardEvents to
- * window-registered listeners, so we capture the App's handler during boot
- * (via a patched addEventListener) and invoke it with a synthetic event —
- * the same code path a real keypress takes in a browser.
+ * Press a key the way a real user would: dispatch a KeyboardEvent on the
+ * window, which is where the App's global handler listens. Going through the
+ * real event path (instead of calling the handler directly) lets Preact's
+ * scheduler flush the resulting re-render before the next assertion.
  */
-let appKeyHandler: ((e: { key: string }) => void) | null = null;
-
 function press(key: string): void {
-  if (!appKeyHandler) throw new Error("App keydown handler was not captured");
-  appKeyHandler({
-    key,
-    metaKey: false,
-    ctrlKey: false,
-    altKey: false,
-    target: document.body,
-    preventDefault: () => {},
-  } as unknown as { key: string });
+  window.dispatchEvent(new win.KeyboardEvent("keydown", { key, bubbles: true }));
+}
+
+/**
+ * Wait until a keydown listener is actually registered on the window.
+ *
+ * Preact flushes effects asynchronously, so the App's global keydown handler
+ * may not be attached yet when the first render lands in the DOM. Dispatching
+ * before that would silently drop the keypress.
+ */
+async function waitForKeyHandler(): Promise<void> {
+  let registered = false;
+  const origAdd = window.addEventListener.bind(window);
+  const origRemove = window.removeEventListener.bind(window);
+  window.addEventListener = ((type: string, fn: EventListener, opts?: unknown) => {
+    if (type === "keydown") registered = true;
+    origAdd(type, fn, opts as never);
+  }) as typeof window.addEventListener;
+  window.removeEventListener = ((type: string, fn: EventListener) => {
+    origRemove(type, fn);
+  }) as typeof window.removeEventListener;
+  try {
+    await until(() => registered, "App keydown handler to register");
+  } finally {
+    window.addEventListener = origAdd;
+    window.removeEventListener = origRemove;
+  }
 }
 
 let root: HTMLElement;
@@ -85,26 +99,11 @@ let liveSession: Session | null = null;
 async function boot(): Promise<void> {
   // Build a session first so tests can inspect the exact vault the UI uses.
   liveSession = await Session.create(new MemoryVaultAdapter({ ...DEMO_VAULT }));
-  // Capture the App's keydown handler while it mounts. The App registers a
-  // single stable handler (empty effect deps), so one capture is enough.
-  const origAdd = window.addEventListener.bind(window);
-  const origRemove = window.removeEventListener.bind(window);
-  window.addEventListener = ((type: string, fn: EventListener, opts?: unknown) => {
-    if (type === "keydown") appKeyHandler = fn as (e: { key: string }) => void;
-    origAdd(type, fn, opts as never);
-  }) as typeof window.addEventListener;
-  window.removeEventListener = ((type: string, fn: EventListener) => {
-    if (type === "keydown") appKeyHandler = null;
-    origRemove(type, fn);
-  }) as typeof window.removeEventListener;
-  try {
-    render(h(App, { session: liveSession }), root);
-    await until(() => $$(".orphan-row").length > 0, "orphan list to render");
-    await until(() => appKeyHandler !== null, "App keydown handler");
-  } finally {
-    window.addEventListener = origAdd;
-    window.removeEventListener = origRemove;
-  }
+  render(h(App, { session: liveSession }), root);
+  await until(() => $$(".orphan-row").length > 0, "orphan list to render");
+  // Effects flush asynchronously: make sure the keyboard handler is live
+  // before any test dispatches keys.
+  await waitForKeyHandler();
 }
 
 describe("OrphanNote web UI (end-to-end)", () => {
@@ -194,60 +193,18 @@ describe("OrphanNote web UI (end-to-end)", () => {
     );
     await until(() => $$(".candidate-row.focused").length === 1, "a focused row");
 
-    // j moves focus down.
+    // j moves focus down: the focused row becomes the second candidate.
     press("j");
-    await new Promise((r) => setTimeout(r, 100));
-    console.log("DBG after j:", $$(".candidate-row").map((r) => r.className).join(" | "), "| h2:", text(".candidates-pane h2"));
-    // Probe: does a dispatched KeyboardEvent reach the window listener?
-    const evt = new win.KeyboardEvent("keydown", { key: "j", bubbles: true });
-    window.dispatchEvent(evt);
-    await new Promise((r) => setTimeout(r, 100));
-    console.log("DBG after dispatched event:", $$(".candidate-row").map((r) => r.className).join(" | "));
-    // Probe: does a direct click on row 2 work in this test's DOM?
-    const secondBtn = $$(".candidate-row .candidate-main")[1] as HTMLButtonElement;
-    secondBtn.click();
-    await new Promise((r) => setTimeout(r, 100));
-    console.log("DBG after click row2:", $$(".candidate-row").map((r) => r.className).join(" | "));
-    // Probe: re-capture the handler after these renders and press j again.
-    const origAdd3 = window.addEventListener.bind(window);
-    let latest: ((e: { key: string }) => void) | null = null;
-    window.addEventListener = ((type: string, fn: EventListener, opts?: unknown) => {
-      if (type === "keydown") latest = fn as (e: { key: string }) => void;
-      origAdd3(type, fn, opts as never);
-    }) as typeof window.addEventListener;
-    press("j");
-    await new Promise((r) => setTimeout(r, 100));
-    window.addEventListener = origAdd3;
-    console.log("DBG latest re-registered:", latest !== null, "same:", latest === appKeyHandler);
-    if (latest) {
-      latest({ key: "j", metaKey: false, ctrlKey: false, altKey: false, target: document.body, preventDefault: () => {} } as unknown as { key: string });
-      await new Promise((r) => setTimeout(r, 100));
-      console.log("DBG after latest j:", $$(".candidate-row").map((r) => r.className).join(" | "));
-    }
-    // Probe: does a dispatched KeyboardEvent reach the window listener now?
-    const evt2 = new win.KeyboardEvent("keydown", { key: "j", bubbles: true });
-    window.dispatchEvent(evt2);
-    await new Promise((r) => setTimeout(r, 100));
-    console.log("DBG after 2nd dispatched event:", $$(".candidate-row").map((r) => r.className).join(" | "));
-    // Probe: does a direct click on row 3 work now?
-    const thirdBtn = $$(".candidate-row .candidate-main")[2] as HTMLButtonElement;
-    thirdBtn.click();
-    await new Promise((r) => setTimeout(r, 100));
-    console.log("DBG after click row3:", $$(".candidate-row").map((r) => r.className).join(" | "));
-    // Probe: does a dispatched KeyboardEvent reach the window listener after the click?
-    const evt3 = new win.KeyboardEvent("keydown", { key: "j", bubbles: true });
-    window.dispatchEvent(evt3);
-    await new Promise((r) => setTimeout(r, 100));
-    console.log("DBG after 3rd dispatched event:", $$(".candidate-row").map((r) => r.className).join(" | "));
-    // Probe: does a direct click on row 4 work now?
-    const fourthBtn = $$(".candidate-row .candidate-main")[3] as HTMLButtonElement;
-    fourthBtn.click();
-    await new Promise((r) => setTimeout(r, 100));
-    console.log("DBG after click row4:", $$(".candidate-row").map((r) => r.className).join(" | "));
-    await until(() => $$(".candidate-row.focused")[1] !== undefined, "focus moved to row 2");
-    // k moves back up.
+    await until(
+      () => $$(".candidate-row")[1]?.classList.contains("focused") === true,
+      "focus moved to row 2",
+    );
+    // k moves back up: focus returns to the first candidate.
     press("k");
-    await until(() => $$(".candidate-row.focused")[0] !== undefined, "focus back on row 1");
+    await until(
+      () => $$(".candidate-row")[0]?.classList.contains("focused") === true,
+      "focus back on row 1",
+    );
 
     // s skips the focused candidate.
     press("s");
