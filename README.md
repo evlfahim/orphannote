@@ -52,11 +52,13 @@ Copy `main.js`, `manifest.json`, and `styles.css` into `<vault>/.obsidian/plugin
 
 `@orphanote/core` exports a pure markdown parser (`parseNote`, `parseFrontmatter`, `parseTaskMeta`) that extracts frontmatter, headings, wikilinks with aliases, markdown links, inline `#tags`, `- [ ]` tasks (with due/priority/id), and code references from fenced blocks and backticked repo paths.
 
-It also exports an indexer (`index`, `indexVault`, `findOrphans`) that resolves wikilinks/markdown links/aliases into a graph and classifies orphan notes (`no-inbound`, `no-outbound`, `isolated`, `alias-only`, `stub`). Run the tests with:
+It also exports an indexer (`index`, `indexVault`, `findOrphans`) that resolves wikilinks/markdown links/aliases into a graph and classifies orphan notes (`no-inbound`, `no-outbound`, `isolated`, `alias-only`, `stub`), a candidate engine (`suggest`) that ranks link candidates with explainable scores, and pure link appliers (`applyInline`, `applySection`, `applyFrontmatter`, `applyLink`, `applyCandidates`, `UndoJournal`) that patch notes with inline `[[Note]]` mentions, `## Linked from` sections, or frontmatter fields — each returning `{patched, diff}` plus an undo journal entry. Run the tests with:
 
 ```bash
 npx vitest run packages/core/test/parse.test.ts
 npx vitest run packages/core/test/orphans.test.ts
+npx vitest run packages/core/test/suggest.test.ts
+npx vitest run packages/core/test/apply.test.ts
 ```
 
 ## Status
