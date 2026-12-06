@@ -86,6 +86,15 @@ kbd {
   color: var(--muted);
 }
 
+.error-banner {
+  margin: 0.5rem 0 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--err);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--err) 12%, var(--panel));
+  color: var(--err);
+}
+
 .pane {
   background: var(--panel);
   border-radius: 8px;

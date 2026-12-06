@@ -30,19 +30,26 @@ export function App({ session: provided }: { session?: Session } = {}): JSX.Elem
   const [strategy, setStrategy] = useState<ApplyStrategy | null>(null);
   const [diff, setDiff] = useState<string[]>([]);
   const [status, setStatus] = useState<Status>({ message: "", kind: "info" });
+  const [bootError, setBootError] = useState<string | null>(null);
 
   // Boot: build the session against the in-memory demo vault (unless one was
-  // provided, e.g. by tests).
+  // provided, e.g. by tests). A failing boot (e.g. a missing vault directory)
+  // is surfaced as an error banner instead of leaving the UI stuck.
   useEffect(() => {
     if (provided) return;
     let cancelled = false;
-    void Session.create().then((s) => {
-      if (cancelled) return;
-      const next = s.state();
-      setSession(s);
-      setState(next);
-      setSelected(next.sources[0] ?? null);
-    });
+    void Session.create()
+      .then((s) => {
+        if (cancelled) return;
+        const next = s.state();
+        setSession(s);
+        setState(next);
+        setSelected(next.sources[0] ?? null);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setBootError(err instanceof Error ? err.message : String(err));
+      });
     return () => {
       cancelled = true;
     };
@@ -164,7 +171,13 @@ export function App({ session: provided }: { session?: Session } = {}): JSX.Elem
       <main class="app">
         <header>
           <h1>OrphanNote</h1>
-          <p class="subtitle">Indexing the demo vault…</p>
+          {bootError !== null ? (
+            <p class="error-banner" role="alert">
+              Vault error: {bootError}
+            </p>
+          ) : (
+            <p class="subtitle">Indexing the demo vault…</p>
+          )}
         </header>
       </main>
     );

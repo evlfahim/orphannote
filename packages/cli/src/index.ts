@@ -83,6 +83,21 @@ function fail(message: string): never {
 }
 
 /**
+ * Turn a failed command into a clean exit: VaultError/ConfigError messages
+ * are printed as-is (they are already user-facing), everything else keeps
+ * its stack for debugging. The instanceof checks are name-based because the
+ * CLI bundles its own copy of the core: a class identity check would fail
+ * across the bundle boundary.
+ */
+function failCommand(err: unknown): never {
+  const name = err instanceof Error ? err.name : "";
+  if (name === "VaultError" || name === "ConfigError") {
+    fail((err as Error).message);
+  }
+  fail(err instanceof Error ? err.stack ?? err.message : String(err));
+}
+
+/**
  * Rebuild a usable VaultIndex from a persisted cache snapshot. The snapshot
  * only stores mtime/size bookkeeping, so we re-read every listed file but
  * keep the cached stats: unchanged files are then reused by the incremental
@@ -440,7 +455,7 @@ program
   .option("--json", "print the JSON report to stdout")
   .option("--report <path>", "report file path (default: <vault>/.orphanote/report.json)")
   .option("--config <path>", "config file (default: <vault>/.orphanrc.json)")
-  .action((opts: CommonOpts) => void runScan(opts));
+  .action((opts: CommonOpts) => runScan(opts));
 
 program
   .command("suggest")
@@ -451,7 +466,7 @@ program
   .option("--config <path>", "config file (default: <vault>/.orphanrc.json)")
   .option("--min-score <n>", "minimum candidate score (default from config)")
   .option("--limit <n>", "max candidates per source note")
-  .action((opts: CommonOpts) => void runSuggest(opts));
+  .action((opts: CommonOpts) => runSuggest(opts));
 
 program
   .command("apply")
@@ -467,7 +482,7 @@ program
   .option("--all", "apply every candidate above min-score")
   .option("--source <path>", "explicit source note (with --target)")
   .option("--target <path>", "explicit target note (with --source)")
-  .action((opts: ApplyOpts) => void runApply(opts));
+  .action((opts: ApplyOpts) => runApply(opts));
 
 program
   .command("undo")
@@ -477,7 +492,7 @@ program
   .option("--report <path>", "report file path")
   .option("--config <path>", "config file (default: <vault>/.orphanrc.json)")
   .option("--count <n>", "number of journal entries to undo (default 1)")
-  .action((opts: UndoOpts) => void runUndo(opts));
+  .action((opts: UndoOpts) => runUndo(opts));
 
 program
   .command("watch")
@@ -487,8 +502,6 @@ program
   .option("--report <path>", "report file path")
   .option("--config <path>", "config file (default: <vault>/.orphanrc.json)")
   .option("--interval <ms>", "debounce interval in ms (default 300)")
-  .action((opts: WatchOpts) => void runWatch(opts));
+  .action((opts: WatchOpts) => runWatch(opts));
 
-program.parseAsync(process.argv).catch((err: unknown) => {
-  fail(err instanceof Error ? err.message : String(err));
-});
+program.parseAsync(process.argv).catch(failCommand);

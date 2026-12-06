@@ -7,7 +7,7 @@
  */
 
 import type { CodeFile } from "./indexer.js";
-import { index, type IndexOptions, type VaultIndex } from "./indexer.js";
+import { index, listVault, type IndexOptions, type VaultIndex } from "./indexer.js";
 import type { Note, VaultAdapter, VaultFile } from "./types.js";
 
 /* ------------------------------------------------------------------ */
@@ -110,7 +110,7 @@ export async function indexVaultIncremental(
   previous: VaultIndex | null,
   options: IncrementalIndexOptions = {},
 ): Promise<IncrementalResult> {
-  const paths = await adapter.listFiles();
+  const paths = await listVault(adapter);
   const listed = new Set(paths);
 
   // Reuse parsed notes for unchanged files from the previous pass.

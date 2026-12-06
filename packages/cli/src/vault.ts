@@ -8,7 +8,7 @@
 
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { parseNote, type VaultAdapter } from "@orphanote/core";
+import { parseNote, VaultError, type VaultAdapter } from "@orphanote/core";
 
 const MD_RE = /\.mdx?$/i;
 const SKIP_DIRS = new Set(["node_modules", ".git", ".obsidian", ".trash", "dist", "build"]);
@@ -30,7 +30,18 @@ export async function listVaultFiles(root: string, ignore: (rel: string) => bool
       }
     }
   }
-  await walk(root);
+  try {
+    await walk(root);
+  } catch (err) {
+    const e = err as NodeJS.ErrnoException;
+    if (e && (e.code === "ENOENT" || e.code === "ENOTDIR")) {
+      throw new VaultError(
+        `vault directory not found: ${root} — check the --vault path and try again`,
+        root,
+      );
+    }
+    throw err;
+  }
   out.sort();
   return out;
 }

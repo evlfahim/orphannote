@@ -59,6 +59,22 @@ export interface VaultIndex {
 }
 
 /* ------------------------------------------------------------------ */
+/* Errors                                                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Raised when a vault cannot be indexed at all — e.g. the vault directory
+ * does not exist. Carries the offending path so callers (CLI, web UI,
+ * Obsidian plugin) can surface a clear, actionable message.
+ */
+export class VaultError extends Error {
+  constructor(message: string, readonly vaultPath?: string) {
+    super(message);
+    this.name = "VaultError";
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Path helpers                                                        */
 /* ------------------------------------------------------------------ */
 
@@ -295,11 +311,39 @@ export async function indexVault(
   adapter: VaultAdapter,
   options: IndexOptions = {},
 ): Promise<VaultIndex> {
-  const paths = await adapter.listFiles();
+  const paths = await listVault(adapter);
   const files: VaultFile[] = [];
   for (const path of paths) {
     if (options.isIgnored?.(path)) continue;
     files.push({ path, content: await adapter.readFile(path) });
   }
   return index(files, options);
+}
+
+/**
+ * List files through an adapter, translating a missing vault directory into a
+ * clear {@link VaultError} instead of a raw ENOENT. Adapters that surface
+ * their own "not found" errors (e.g. the CLI's FsVaultAdapter) pass through.
+ */
+/**
+ * List files through an adapter, translating a missing vault directory into a
+ * clear {@link VaultError} instead of a raw ENOENT. Adapters that surface
+ * their own "not found" errors (e.g. the CLI's FsVaultAdapter) pass through.
+ * Exported so the incremental indexer (cache.ts) shares the same behavior.
+ */
+export async function listVault(adapter: VaultAdapter): Promise<string[]> {
+  try {
+    return await adapter.listFiles();
+  } catch (err) {
+    const e = err as NodeJS.ErrnoException;
+    if (e && (e.code === "ENOENT" || e.code === "ENOTDIR")) {
+      const where = "root" in adapter ? String((adapter as { root: string }).root) : undefined;
+      throw new VaultError(
+        `vault directory not found: ${where ?? "unknown path"}` +
+          ` — check the --vault path (or vault folder) and try again`,
+        where,
+      );
+    }
+    throw err;
+  }
 }
