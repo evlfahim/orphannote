@@ -94,6 +94,20 @@ The core exposes the same machinery as pure functions — `loadConfig`, `parseCo
 ```bash
 npm run build --workspace=@orphanote/web   # static build into packages/web/dist
 npm run dev --workspace=@orphanote/web     # local dev server
+npx vite preview --outDir packages/web/dist  # serve the built app locally
+```
+
+The UI is a Preact + Vite app that runs the same pure `@orphanote/core` engine entirely in the browser — no network calls, no accounts. It boots against an in-memory demo vault (`packages/web/src/demo.ts`) so you can try the full workflow immediately:
+
+- **Orphan list** (left): every flagged note with its orphan kinds (`no inbound`, `stub`, …) and link counts; click to select.
+- **Ranked candidates** (middle): for the selected note, every suggestion with its score, apply strategy, and explainable reasons ("shares 3 tags", "matches fn parseChunk", …). Accept with the **link** button or the `a` key; dismiss with **skip** / `s`; move with `j`/`k` or the arrow keys.
+- **Diff preview** (right): the exact unified diff the one-click link would write, refreshed live as you move between candidates or change the strategy (inline / section / frontmatter / per-folder default).
+- **Undo last link** restores the previous file contents from the in-session undo journal.
+
+The session logic (`packages/web/src/session.ts`) and the in-memory `VaultAdapter` (`packages/web/src/vault.ts`) are framework-free and unit-tested in a node environment:
+
+```bash
+npx vitest run --dir packages/web
 ```
 
 ## Obsidian plugin
