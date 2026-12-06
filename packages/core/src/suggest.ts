@@ -15,7 +15,7 @@
  */
 
 import type { VaultIndex } from "./indexer.js";
-import type { Candidate, CodeRef, Note, Score, Task } from "./types.js";
+import type { Candidate, CodeRef, Note, Task } from "./types.js";
 
 /* ------------------------------------------------------------------ */
 /* Weights and options                                                 */
