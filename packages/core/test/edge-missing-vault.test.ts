@@ -9,6 +9,13 @@
  *  - the web UI's boot path (Session.create) rejects with the same error,
  *    which the App renders as an error banner.
  *
+ * Identity note: the CLI and web packages import `@orphanote/core`, which
+ * resolves to the built `dist/` bundle, while this file imports the source
+ * `src/indexer.js` directly. Those are two distinct module instances, so
+ * `instanceof VaultError` across the boundary would fail. Every cross-boundary
+ * check therefore goes through the same contract the CLI itself relies on:
+ * `err.name === "VaultError"` plus the user-facing message.
+ *
  * All temp paths live in the OS temp folder and are removed afterwards.
  */
 
@@ -17,13 +24,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  index,
-  indexVault,
-  indexVaultIncremental,
-  VaultError,
-  type VaultAdapter,
-} from "../src/indexer.js";
+import { index, indexVault, VaultError, type VaultAdapter } from "../src/indexer.js";
+import { indexVaultIncremental } from "../src/cache.js";
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -62,6 +64,29 @@ function enoentAdapter(root: string): VaultAdapter {
   } as VaultAdapter & { root: string };
 }
 
+/**
+ * Capture the rejection reason of a promise, so we can assert on the error
+ * object itself (name, message, properties) rather than only via matchers.
+ */
+async function rejection(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (err) {
+    return err;
+  }
+  throw new Error("expected the promise to reject, but it resolved");
+}
+
+/** Cross-boundary VaultError contract: name + user-facing message. */
+function expectVaultError(err: unknown, path?: string): void {
+  expect(err).toBeInstanceOf(Error);
+  expect((err as Error).name).toBe("VaultError");
+  expect((err as Error).message).toMatch(/vault directory not found/);
+  if (path !== undefined) {
+    expect((err as Error).message).toContain(path);
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Core                                                                */
 /* ------------------------------------------------------------------ */
@@ -70,29 +95,26 @@ describe("core: missing vault directory", () => {
   it("indexVault throws a clear VaultError naming the missing path", async () => {
     const missing = await missingVaultPath();
     const adapter = enoentAdapter(missing);
-    await expect(indexVault(adapter)).rejects.toThrow(VaultError);
-    await expect(indexVault(adapter)).rejects.toThrow(/vault directory not found/);
-    await expect(indexVault(adapter)).rejects.toThrow(new RegExp(missing.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    const err = await rejection(indexVault(adapter));
+    expect(err).toBeInstanceOf(VaultError);
+    expectVaultError(err, missing);
   });
 
   it("indexVaultIncremental throws the same VaultError", async () => {
     const missing = await missingVaultPath();
     const adapter = enoentAdapter(missing);
-    await expect(indexVaultIncremental(adapter, null)).rejects.toThrow(VaultError);
-    await expect(indexVaultIncremental(adapter, null)).rejects.toThrow(/vault directory not found/);
+    const err = await rejection(indexVaultIncremental(adapter, null));
+    expect(err).toBeInstanceOf(VaultError);
+    expectVaultError(err, missing);
   });
 
   it("VaultError carries the offending path", async () => {
     const missing = await missingVaultPath();
     const adapter = enoentAdapter(missing);
-    try {
-      await indexVault(adapter);
-      expect.unreachable("indexVault should have thrown");
-    } catch (err) {
-      expect(err).toBeInstanceOf(VaultError);
-      expect((err as VaultError).vaultPath).toBe(missing);
-      expect((err as VaultError).name).toBe("VaultError");
-    }
+    const err = await rejection(indexVault(adapter));
+    expect(err).toBeInstanceOf(VaultError);
+    expect((err as VaultError).vaultPath).toBe(missing);
+    expect((err as VaultError).name).toBe("VaultError");
   });
 
   it("non-ENOENT adapter errors pass through unchanged", async () => {
@@ -105,10 +127,10 @@ describe("core: missing vault directory", () => {
       resolvePath: async () => null,
       exists: async () => false,
     };
-    await expect(indexVault(adapter)).rejects.toThrow(/permission denied/);
-    await expect(indexVault(adapter)).rejects.toSatisfy(
-      (err: unknown) => err instanceof Error && !(err instanceof VaultError),
-    );
+    const err = await rejection(indexVault(adapter));
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toMatch(/permission denied/);
+    expect((err as Error).name).not.toBe("VaultError");
   });
 
   it("index() itself is pure and unaffected (empty file list is fine)", () => {
@@ -131,10 +153,10 @@ describe("CLI: scan on a missing vault exits with a message", () => {
     const { FsVaultAdapter } = await import("../../cli/src/vault.js");
     const missing = await missingVaultPath();
     const adapter = new FsVaultAdapter(missing);
-    await expect(adapter.listFiles()).rejects.toThrow(VaultError);
-    await expect(adapter.listFiles()).rejects.toThrow(/vault directory not found/);
-    // The core wraps adapter errors too, so indexVault gives the same result.
-    await expect(indexVault(adapter)).rejects.toThrow(VaultError);
+    // The CLI imports @orphanote/core (dist), so check the error contract by
+    // name/message rather than instanceof against the source class.
+    expectVaultError(await rejection(adapter.listFiles()), missing);
+    expectVaultError(await rejection(indexVault(adapter)), missing);
   });
 
   it("the CLI binary exits non-zero with 'error: vault directory not found'", async () => {
@@ -166,7 +188,7 @@ describe("web UI: boot failure becomes an error banner", () => {
   it("Session.create rejects with VaultError when the vault is missing", async () => {
     const missing = await missingVaultPath();
     const { Session } = await import("../../web/src/session.js");
-    await expect(Session.create(enoentAdapter(missing))).rejects.toThrow(VaultError);
-    await expect(Session.create(enoentAdapter(missing))).rejects.toThrow(/vault directory not found/);
+    // Cross-boundary (web imports @orphanote/core dist): contract check.
+    expectVaultError(await rejection(Session.create(enoentAdapter(missing))), missing);
   });
 });
