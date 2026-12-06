@@ -14,6 +14,7 @@
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "test": "vitest run --passWithNoTests",
+    "bench": "vitest bench --run bench/",
     "lint": "eslint .",
     "typecheck": "tsc -p packages/core --noEmit && tsc -p packages/cli --noEmit && tsc -p packages/obsidian --noEmit && tsc -p packages/web --noEmit"
   },

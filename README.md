@@ -138,5 +138,16 @@ npx vitest run packages/core/test/apply.test.ts
 npx vitest run packages/core/test/config.test.ts
 ```
 
+## Benchmark
+
+A 5,000-note synthetic vault benchmark asserts that a full index completes under 10s and an incremental reindex (one edited note, everything else served from the mtime cache) completes under 1s:
+
+```bash
+npm run bench          # vitest bench; exits non-zero when a budget is exceeded
+npx tsx bench/run.ts   # plain-node harness printing a timing report
+```
+
+The vault is generated deterministically (`bench/generate.ts`, seeded PRNG): 5,000 markdown notes across five folders with frontmatter, tags, headings, wikilinks, tasks, and fenced code blocks, plus three code files. `bench/scenarios.ts` holds the pure scenario functions; `bench/suites.bench.ts` wraps them in vitest bench suites that throw on budget overrun.
+
 ## Status
 
