@@ -51,4 +51,4 @@ Core is a framework-free library exposing `VaultAdapter` (listFiles, readFile, w
 - [x] 17. Add edge-case test: missing vault directory (non-existent path) — core `index()` should throw a clear error, CLI `scan` should exit with message, web UI should show an error banner; verify with `npx vitest run packages/core/test/edge-missing-vault.test.ts`
 - [x] 18. Add edge-case test: malformed `.orphanrc.json` (invalid JSON, missing required fields, wrong types) — config loader should return defaults or a clear parse error; verify with `npx vitest run packages/core/test/edge-bad-config.test.ts`
 - [x] 19. Add edge-case test: empty vault (directory exists but contains zero `.md` files) — `index()` returns empty graph, `findOrphans()` returns empty list, web UI shows 'no orphans' message; verify with `npx vitest run packages/core/test/edge-empty-vault.test.ts`
-- [ ] 20. Add tests for edge cases: missing vault, malformed .orphanrc.json, and empty vault
+- [x] 20. Add tests for edge cases: missing vault, malformed .orphanrc.json, and empty vault
