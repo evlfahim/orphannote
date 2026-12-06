@@ -30,12 +30,24 @@ export interface IndexOptions {
   isIgnored?: (path: string) => boolean;
 }
 
+/** A non-markdown (code) file kept in the index, with stat bookkeeping. */
+export interface CodeFile {
+  /** Vault-relative path. */
+  path: string;
+  /** Full file contents. */
+  content: string;
+  /** mtime in ms since epoch, when the adapter/stat function provided it. */
+  mtimeMs?: number;
+  /** Size in bytes (UTF-8). */
+  sizeBytes: number;
+}
+
 /** A fully resolved vault graph. */
 export interface VaultIndex {
   /** Markdown notes keyed by vault path. */
   notes: Map<string, Note>;
-  /** Non-markdown (code) file contents keyed by vault path. */
-  code: Map<string, string>;
+  /** Non-markdown (code) files keyed by vault path, with stat bookkeeping. */
+  code: Map<string, CodeFile>;
   /** Every link found in notes, with resolution results. */
   links: ResolvedLink[];
   /** Resolved inbound links per target path (self-links excluded). */
@@ -236,13 +248,18 @@ export function findOrphans(
  */
 export function index(files: readonly VaultFile[], options: IndexOptions = {}): VaultIndex {
   const notes = new Map<string, Note>();
-  const code = new Map<string, string>();
+  const code = new Map<string, CodeFile>();
   for (const file of files) {
     if (options.isIgnored?.(file.path)) continue;
     if (MD_RE.test(file.path)) {
       notes.set(file.path, parseNote(file.path, file.content, file.mtimeMs));
     } else {
-      code.set(file.path, file.content);
+      code.set(file.path, {
+        path: file.path,
+        content: file.content,
+        mtimeMs: file.mtimeMs,
+        sizeBytes: file.sizeBytes ?? new TextEncoder().encode(file.content).length,
+      });
     }
   }
 

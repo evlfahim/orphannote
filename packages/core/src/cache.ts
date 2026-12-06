@@ -6,7 +6,7 @@
  * caller supplies the stat function (Node fs, Obsidian TFile, in-memory map).
  */
 
-import { parseNote } from "./parse.js";
+import type { CodeFile } from "./indexer.js";
 import { index, type IndexOptions, type VaultIndex } from "./indexer.js";
 import type { Note, VaultAdapter, VaultFile } from "./types.js";
 
@@ -115,12 +115,11 @@ export async function indexVaultIncremental(
 
   // Reuse parsed notes for unchanged files from the previous pass.
   const cachedNotes = new Map<string, Note>();
-  if (previous) {
-    for (const note of previous.notes.values()) cachedNotes.set(note.path, note);
-    for (const [path, content] of previous.code) {
-      cachedNotes.set(path, parseNote(path, content));
-    }
-  }
+  for (const note of previous?.notes.values() ?? []) cachedNotes.set(note.path, note);
+  // Code files: keep content *and* stat bookkeeping so unchanged code files
+  // are reused instead of always re-read.
+  const cachedCode = new Map<string, CodeFile>();
+  for (const codeFile of previous?.code.values() ?? []) cachedCode.set(codeFile.path, codeFile);
 
   const files: VaultFile[] = [];
   const read: string[] = [];
@@ -129,11 +128,11 @@ export async function indexVaultIncremental(
   for (const path of paths) {
     if (options.isIgnored?.(path)) continue;
     const stat = options.stat ? await options.stat(path) : {};
-    const cached = cachedNotes.get(path);
+    const cached = cachedNotes.get(path) ?? cachedCode.get(path);
     if (cached && canReuse({ mtimeMs: cached.mtimeMs, sizeBytes: cached.sizeBytes }, stat)) {
       files.push({
         path,
-        content: cached.raw,
+        content: "raw" in cached ? cached.raw : cached.content,
         mtimeMs: stat.mtimeMs ?? cached.mtimeMs,
         sizeBytes: stat.sizeBytes ?? cached.sizeBytes,
       });
@@ -145,7 +144,9 @@ export async function indexVaultIncremental(
     }
   }
 
-  const removed = previous ? [...previous.notes.keys(), ...previous.code.keys()].filter((p) => !listed.has(p)) : [];
+  const removed = previous
+    ? [...previous.notes.keys(), ...previous.code.keys()].filter((p) => !listed.has(p))
+    : [];
 
   return { index: index(files, options), read, reused, removed };
 }
@@ -160,8 +161,8 @@ export function snapshotFromIndex(idx: VaultIndex): CacheSnapshot {
   for (const note of idx.notes.values()) {
     files[note.path] = { mtimeMs: note.mtimeMs, sizeBytes: note.sizeBytes };
   }
-  for (const [path, content] of idx.code) {
-    files[path] = { sizeBytes: Buffer.byteLength(content) };
+  for (const codeFile of idx.code.values()) {
+    files[codeFile.path] = { mtimeMs: codeFile.mtimeMs, sizeBytes: codeFile.sizeBytes };
   }
   return { version: 1, files };
 }

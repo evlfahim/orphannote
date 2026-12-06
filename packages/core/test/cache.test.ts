@@ -158,6 +158,43 @@ describe("indexVaultIncremental", () => {
     expect(second.index.notes.has("notes/gamma.md")).toBe(false);
   });
 
+  it("reuses unchanged code files across a persisted snapshot round-trip", async () => {
+    const adapter = new MemAdapter(fixtureVault());
+    const first = await indexVaultIncremental(adapter, null, { stat: adapter.statFn });
+
+    // Simulate a CLI restart: persist the snapshot, reload it, rebuild the
+    // previous index from it (as the CLI's indexFromSnapshot does), then
+    // reindex. Unchanged files — including code files — must be reused.
+    const snap = snapshotFromIndex(first.index);
+    const reloaded = parseSnapshot(JSON.parse(JSON.stringify(snap)));
+    expect(reloaded).toEqual(snap);
+
+    const files: VaultFile[] = [];
+    for (const [p, entry] of Object.entries(reloaded!.files)) {
+      files.push({ path: p, content: await adapter.readFile(p), mtimeMs: entry.mtimeMs, sizeBytes: entry.sizeBytes });
+    }
+    const previous = index(files);
+
+    const readsAfterFirst = adapter.reads;
+    const second = await indexVaultIncremental(adapter, previous, { stat: adapter.statFn });
+    expect(second.read).toEqual([]);
+    expect(second.reused.sort()).toEqual(Object.keys(fixtureVault()).sort());
+    expect(second.reused).toContain("code/chunk.ts");
+    expect(adapter.reads).toBe(readsAfterFirst); // no extra reads
+    expect(second.index.orphans).toEqual(first.index.orphans);
+  });
+
+  it("re-reads a code file whose mtime changed", async () => {
+    const adapter = new MemAdapter(fixtureVault());
+    const first = await indexVaultIncremental(adapter, null, { stat: adapter.statFn });
+
+    adapter.edit("code/chunk.ts", "export function parseChunk() {}\n// edited\n");
+    const second = await indexVaultIncremental(adapter, first.index, { stat: adapter.statFn });
+    expect(second.read).toEqual(["code/chunk.ts"]);
+    expect(second.reused).toContain("notes/alpha.md");
+    expect(second.index.code.get("code/chunk.ts")?.content).toContain("// edited");
+  });
+
   it("works without a stat function (full re-read every pass)", async () => {
     const adapter = new MemAdapter(fixtureVault());
     const first = await indexVaultIncremental(adapter, null);
@@ -199,9 +236,10 @@ describe("snapshot serialization", () => {
     const { index: idx } = await indexVaultIncremental(adapter, null, { stat: adapter.statFn });
     const snap = snapshotFromIndex(idx);
     expect(snap.version).toBe(1);
-    // Notes carry their real mtime/size; code files are tracked by size only.
+    // Notes and code files both carry their real mtime/size bookkeeping.
     expect(Object.keys(snap.files).sort()).toEqual(Object.keys(fixtureVault()).sort());
     expect(snap.files["notes/alpha.md"]!.mtimeMs).toBeTypeOf("number");
+    expect(snap.files["code/chunk.ts"]!.mtimeMs).toBeTypeOf("number");
     expect(snap.files["code/chunk.ts"]!.sizeBytes).toBeGreaterThan(0);
 
     const parsed = parseSnapshot(JSON.parse(JSON.stringify(snap)));

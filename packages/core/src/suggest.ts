@@ -366,18 +366,18 @@ export function suggest(index: VaultIndex, options: SuggestOptions = {}): Candid
     docTokens.set(note.path, tokens);
     bm25.add(note.path, tokens);
   }
-  for (const [path, content] of index.code) {
-    const tokens = tokenize(content);
-    docTokens.set(path, tokens);
-    bm25.add(path, tokens);
+  for (const codeFile of index.code.values()) {
+    const tokens = tokenize(codeFile.content);
+    docTokens.set(codeFile.path, tokens);
+    bm25.add(codeFile.path, tokens);
   }
 
   // Identifier sets for code-file targets.
   const codeIdents = new Map<string, Set<string>>();
-  for (const [path, content] of index.code) {
-    const ids = codeFileIdentifiers(content);
-    ids.add(basenameNoExt(path).toLowerCase());
-    codeIdents.set(path, ids);
+  for (const codeFile of index.code.values()) {
+    const ids = codeFileIdentifiers(codeFile.content);
+    ids.add(basenameNoExt(codeFile.path).toLowerCase());
+    codeIdents.set(codeFile.path, ids);
   }
 
   // Source set: orphans by default.
