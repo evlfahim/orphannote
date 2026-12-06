@@ -47,5 +47,8 @@ Core is a framework-free library exposing `VaultAdapter` (listFiles, readFile, w
 - [x] 13. Write README.md with install, CLI usage, web UI usage, config reference, and a step-by-step 'turn it into a plugin' section; verify with `npm test && npm run lint` green.
 - [x] 14. Fix the mtime cache bug so code files (chunk.ts, split.py) store mtimeMs and watch mode reuses unchanged files instead of reporting all as changed
 - [x] 15. Run npm run bench and confirm the 5,000-note index-under-10s and incremental-under-1s claims
-- [ ] 16. Manually exercise the Preact web UI (orphan list, ranked candidates, diff preview, one-click link) end-to-end
-- [ ] 17. Add tests for edge cases: missing vault, malformed .orphanrc.json, and empty vault
+- [ ] 16. Fix the keyboard test in `packages/web/test/ui.test.tsx`: replace the `press()` helper to use `window.dispatchEvent(new KeyboardEvent('keydown', {key: ...}))` instead of directly calling the captured handler, so Preact's scheduler flushes re-renders; verify with `npx vitest run packages/web/test/ui.test.tsx` — all 6 tests pass
+- [ ] 17. Add edge-case test: missing vault directory (non-existent path) — core `index()` should throw a clear error, CLI `scan` should exit with message, web UI should show an error banner; verify with `npx vitest run packages/core/test/edge-missing-vault.test.ts`
+- [ ] 18. Add edge-case test: malformed `.orphanrc.json` (invalid JSON, missing required fields, wrong types) — config loader should return defaults or a clear parse error; verify with `npx vitest run packages/core/test/edge-bad-config.test.ts`
+- [ ] 19. Add edge-case test: empty vault (directory exists but contains zero `.md` files) — `index()` returns empty graph, `findOrphans()` returns empty list, web UI shows 'no orphans' message; verify with `npx vitest run packages/core/test/edge-empty-vault.test.ts`
+- [ ] 20. Add tests for edge cases: missing vault, malformed .orphanrc.json, and empty vault
