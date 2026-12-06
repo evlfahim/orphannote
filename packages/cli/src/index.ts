@@ -1,19 +1,385 @@
 #!/usr/bin/env node
 /**
- * @orphanote/cli — entry point.
+ * @orphanote/cli — the OrphanNote command line.
  *
- * Commands (scan, suggest, apply, undo, watch) are wired up in later steps;
- * this stub keeps the package buildable and runnable from step 1.
+ * Commands:
+ *   scan    — index the vault and report orphan notes (JSON report)
+ *   suggest — rank link candidates for orphan notes with reasons
+ *   apply   — apply candidates (one-click link) with dry-run diff preview
+ *   undo    — restore the last N applied files from the undo journal
+ *   watch   — re-scan on file changes (chokidar) and report orphans
  */
 
-import { VERSION } from "@orphanote/core";
+import { Command } from "commander";
+import { watch as fsWatch } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import process from "node:process";
+import {
+  applyCandidates,
+  DEFAULT_CONFIG,
+  indexVault,
+  suggest,
+  UndoJournal,
+  VERSION,
+  type ApplyStrategy,
+  type Candidate,
+  type UndoEntry,
+  type VaultAdapter,
+} from "@orphanote/core";
+import { FsVaultAdapter } from "./vault.js";
+import { envelope, printJson, writeReport } from "./report.js";
 
-const args = process.argv.slice(2);
+/* ------------------------------------------------------------------ */
+/* Shared options                                                      */
+/* ------------------------------------------------------------------ */
 
-if (args.includes("--version") || args.includes("-v")) {
-  console.log(`orphanote ${VERSION}`);
-} else {
-  console.log("orphanote — local-first orphan note finder");
-  console.log("Usage: orphanote <command> [options]");
-  console.log("Commands: scan, suggest, apply, undo, watch (wired up in later steps)");
+interface CommonOpts {
+  vault: string;
+  json?: boolean;
+  report?: string;
+  minScore?: string;
+  limit?: string;
+  strategy?: ApplyStrategy;
 }
+
+function makeAdapter(opts: CommonOpts): VaultAdapter {
+  const root = path.resolve(opts.vault);
+  return new FsVaultAdapter(root);
+}
+
+function minScoreOf(opts: CommonOpts): number {
+  return opts.minScore !== undefined ? Number(opts.minScore) : DEFAULT_CONFIG.minScore;
+}
+
+function limitOf(opts: CommonOpts): number | undefined {
+  return opts.limit !== undefined ? Number(opts.limit) : undefined;
+}
+
+function fail(message: string): never {
+  process.stderr.write(`error: ${message}\n`);
+  process.exit(1);
+}
+
+/* ------------------------------------------------------------------ */
+/* scan                                                                */
+/* ------------------------------------------------------------------ */
+
+async function runScan(opts: CommonOpts): Promise<void> {
+  const adapter = makeAdapter(opts);
+  const index = await indexVault(adapter);
+  const report = envelope("scan", opts.vault, {
+    notes: index.notes.size,
+    codeFiles: index.code.size,
+    links: index.links.length,
+    orphans: index.orphans,
+  });
+  const reportPath = await writeReport(opts.vault, report, opts.report);
+  if (opts.json) {
+    printJson(report);
+  } else {
+    process.stdout.write(`Indexed ${index.notes.size} notes, ${index.code.size} code files, ${index.links.length} links.\n`);
+    process.stdout.write(`${index.orphans.length} orphan notes:\n`);
+    for (const o of index.orphans) {
+      process.stdout.write(`  ${o.path}  [${o.kinds.join(", ")}] in=${o.inbound} out=${o.outbound} ${o.sizeBytes}B\n`);
+    }
+    process.stdout.write(`Report written to ${reportPath}\n`);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* suggest                                                             */
+/* ------------------------------------------------------------------ */
+
+async function runSuggest(opts: CommonOpts): Promise<void> {
+  const adapter = makeAdapter(opts);
+  const index = await indexVault(adapter);
+  const candidates = suggest(index, {
+    minScore: minScoreOf(opts),
+    limitPerSource: limitOf(opts),
+  });
+  const report = envelope("suggest", opts.vault, {
+    orphans: index.orphans.length,
+    candidates,
+  });
+  const reportPath = await writeReport(opts.vault, report, opts.report);
+  if (opts.json) {
+    printJson(report);
+  } else {
+    process.stdout.write(`${candidates.length} candidates for ${index.orphans.length} orphan notes:\n`);
+    for (const c of candidates) {
+      const score = c.score.total.toFixed(3);
+      const reasons = c.score.reasons.length > 0 ? ` — ${c.score.reasons.join("; ")}` : "";
+      process.stdout.write(`  ${c.source} -> ${c.target}  (${score}, ${c.strategy})${reasons}\n`);
+    }
+    process.stdout.write(`Report written to ${reportPath}\n`);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* apply                                                               */
+/* ------------------------------------------------------------------ */
+
+interface ApplyOpts extends CommonOpts {
+  dryRun?: boolean;
+  source?: string;
+  target?: string;
+  all?: boolean;
+}
+
+async function runApply(opts: ApplyOpts): Promise<void> {
+  const adapter = makeAdapter(opts);
+  const index = await indexVault(adapter);
+
+  let requests: Candidate[];
+  if (opts.source !== undefined && opts.target !== undefined) {
+    requests = [{ source: opts.source, target: opts.target, score: { total: 1, components: {}, reasons: ["explicit pair"] }, strategy: opts.strategy ?? "inline" }];
+  } else {
+    const candidates = suggest(index, {
+      minScore: minScoreOf(opts),
+      limitPerSource: limitOf(opts),
+    });
+    requests = opts.all ? candidates : candidates.slice(0, limitOf(opts) ?? candidates.length);
+  }
+
+  if (requests.length === 0) {
+    process.stdout.write("No candidates to apply.\n");
+    return;
+  }
+
+  const applyRequests = requests.map((c) => ({
+    source: c.source,
+    target: c.target,
+    strategy: opts.strategy ?? c.strategy,
+  }));
+
+  const result = await applyCandidates(adapter, applyRequests, {
+    strategy: opts.strategy,
+    dryRun: opts.dryRun ?? false,
+  });
+
+  // Record the undo entry when we actually wrote.
+  if (!result.dryRun) {
+    const journal = new UndoJournal();
+    journal.record(result.undo);
+    await writeJournal(opts.vault, journal);
+  }
+
+  const report = envelope("apply", opts.vault, {
+    dryRun: result.dryRun,
+    applied: result.dryRun ? 0 : result.patches.length,
+    patches: result.patches.map((p) => ({ path: p.path, diff: p.diff })),
+  });
+  const reportPath = await writeReport(opts.vault, report, opts.report);
+
+  if (opts.json) {
+    printJson(report);
+  } else {
+    for (const patch of result.patches) {
+      process.stdout.write(`--- ${patch.path} ${result.dryRun ? "(dry run)" : "(applied)"}\n`);
+      for (const line of patch.diff) process.stdout.write(`${line}\n`);
+    }
+    process.stdout.write(
+      result.dryRun
+        ? `Dry run: ${result.patches.length} patches previewed, nothing written.\n`
+        : `Applied ${result.patches.length} patches. Use 'undo' to revert.\n`,
+    );
+    process.stdout.write(`Report written to ${reportPath}\n`);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* undo journal (persisted as JSON next to the report)                 */
+/* ------------------------------------------------------------------ */
+
+interface JournalFile {
+  entries: UndoEntry[];
+}
+
+function journalPath(vault: string): string {
+  return path.join(vault, ".orphanote", "undo.json");
+}
+
+async function writeJournal(vault: string, journal: UndoJournal): Promise<void> {
+  const file: JournalFile = { entries: journal.list() as UndoEntry[] };
+  await mkdir(path.dirname(journalPath(vault)), { recursive: true });
+  await writeFile(journalPath(vault), JSON.stringify(file, null, 2) + "\n", "utf8");
+}
+
+async function readJournal(vault: string): Promise<UndoJournal> {
+  const journal = new UndoJournal();
+  try {
+    const raw = await readFile(journalPath(vault), "utf8");
+    const file = JSON.parse(raw) as JournalFile;
+    for (const entry of file.entries) journal.record(entry);
+  } catch {
+    // No journal yet: start empty.
+  }
+  return journal;
+}
+
+/* ------------------------------------------------------------------ */
+/* undo                                                                */
+/* ------------------------------------------------------------------ */
+
+interface UndoOpts extends CommonOpts {
+  count?: string;
+}
+
+async function runUndo(opts: UndoOpts): Promise<void> {
+  const adapter = makeAdapter(opts);
+  const journal = await readJournal(opts.vault);
+  if (journal.size === 0) {
+    process.stdout.write("Nothing to undo: the journal is empty.\n");
+    return;
+  }
+  const count = opts.count !== undefined ? Number(opts.count) : 1;
+  const restored = await journal.undo(adapter, count);
+  await writeJournal(opts.vault, journal);
+
+  const report = envelope("undo", opts.vault, {
+    restored,
+    remaining: journal.size,
+  });
+  const reportPath = await writeReport(opts.vault, report, opts.report);
+  if (opts.json) {
+    printJson(report);
+  } else {
+    process.stdout.write(`Restored ${restored.length} file(s): ${restored.join(", ") || "(none)"}\n`);
+    process.stdout.write(`Journal entries remaining: ${journal.size}\n`);
+    process.stdout.write(`Report written to ${reportPath}\n`);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* watch                                                               */
+/* ------------------------------------------------------------------ */
+
+interface WatchOpts extends CommonOpts {
+  interval?: string;
+}
+
+/**
+ * Watch mode: re-index the vault whenever a file changes (debounced) and
+ * print the orphan report. Uses node:fs.watch with a debounce so it works
+ * everywhere chokidar's native bindings might not.
+ */
+async function runWatch(opts: WatchOpts): Promise<void> {
+  const root = path.resolve(opts.vault);
+  const adapter = makeAdapter(opts);
+  const debounceMs = opts.interval !== undefined ? Number(opts.interval) : 300;
+
+  let timer: NodeJS.Timeout | undefined;
+  let scanning = false;
+
+  const rescan = async (): Promise<void> => {
+    if (scanning) return;
+    scanning = true;
+    try {
+      const index = await indexVault(adapter);
+      const report = envelope("watch", opts.vault, {
+        notes: index.notes.size,
+        orphans: index.orphans,
+      });
+      await writeReport(opts.vault, report, opts.report);
+      const stamp = new Date().toISOString();
+      process.stdout.write(`[${stamp}] reindexed: ${index.notes.size} notes, ${index.orphans.length} orphans\n`);
+      for (const o of index.orphans) {
+        process.stdout.write(`  ${o.path}  [${o.kinds.join(", ")}]\n`);
+      }
+    } catch (err) {
+      process.stderr.write(`watch: reindex failed: ${String(err)}\n`);
+    } finally {
+      scanning = false;
+    }
+  };
+
+  const onChange = (): void => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => void rescan(), debounceMs);
+  };
+
+  process.stdout.write(`Watching ${root} for changes (Ctrl+C to stop)...\n`);
+  await rescan();
+
+  const watcher = fsWatch(root, { recursive: true }, (_event, filename) => {
+    const rel = filename ? filename.toString() : "";
+    if (rel.startsWith(".orphanote")) return; // ignore our own report writes
+    onChange();
+  });
+
+  const stop = (): void => {
+    watcher.close();
+    if (timer) clearTimeout(timer);
+    process.stdout.write("Stopped watching.\n");
+    process.exit(0);
+  };
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+}
+
+/* ------------------------------------------------------------------ */
+/* Program                                                             */
+/* ------------------------------------------------------------------ */
+
+const program = new Command();
+
+program
+  .name("orphanote")
+  .description("Local-first orphan note finder: ranked, explainable link candidates with one-click apply")
+  .version(VERSION);
+
+program
+  .command("scan")
+  .description("Index the vault and report orphan notes")
+  .requiredOption("--vault <path>", "vault directory")
+  .option("--json", "print the JSON report to stdout")
+  .option("--report <path>", "report file path (default: <vault>/.orphanote/report.json)")
+  .action((opts: CommonOpts) => void runScan(opts));
+
+program
+  .command("suggest")
+  .description("Rank link candidates for orphan notes with reasons")
+  .requiredOption("--vault <path>", "vault directory")
+  .option("--json", "print the JSON report to stdout")
+  .option("--report <path>", "report file path")
+  .option("--min-score <n>", "minimum candidate score (default 0.2)")
+  .option("--limit <n>", "max candidates per source note")
+  .action((opts: CommonOpts) => void runSuggest(opts));
+
+program
+  .command("apply")
+  .description("Apply link candidates (one-click link) with dry-run diff preview")
+  .requiredOption("--vault <path>", "vault directory")
+  .option("--json", "print the JSON report to stdout")
+  .option("--report <path>", "report file path")
+  .option("--min-score <n>", "minimum candidate score")
+  .option("--limit <n>", "max candidates per source note")
+  .option("--strategy <name>", "inline | section | frontmatter")
+  .option("--dry-run", "preview diffs without writing")
+  .option("--all", "apply every candidate above min-score")
+  .option("--source <path>", "explicit source note (with --target)")
+  .option("--target <path>", "explicit target note (with --source)")
+  .action((opts: ApplyOpts) => void runApply(opts));
+
+program
+  .command("undo")
+  .description("Restore the last N applied files from the undo journal")
+  .requiredOption("--vault <path>", "vault directory")
+  .option("--json", "print the JSON report to stdout")
+  .option("--report <path>", "report file path")
+  .option("--count <n>", "number of journal entries to undo (default 1)")
+  .action((opts: UndoOpts) => void runUndo(opts));
+
+program
+  .command("watch")
+  .description("Re-scan on file changes and report orphans")
+  .requiredOption("--vault <path>", "vault directory")
+  .option("--json", "print the JSON report to stdout")
+  .option("--report <path>", "report file path")
+  .option("--interval <ms>", "debounce interval in ms (default 300)")
+  .action((opts: WatchOpts) => void runWatch(opts));
+
+program.parseAsync(process.argv).catch((err: unknown) => {
+  fail(err instanceof Error ? err.message : String(err));
+});

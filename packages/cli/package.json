@@ -8,12 +8,16 @@
     "orphanote": "./dist/index.js"
   },
   "main": "./dist/index.js",
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsup src/index.ts --format esm --clean --target node20",
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@orphanote/core": "0.1.0"
+    "@orphanote/core": "0.1.0",
+    "chokidar": "^4.0.3",
+    "commander": "^12.1.0"
   }
 }

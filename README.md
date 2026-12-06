@@ -28,10 +28,26 @@ npm run typecheck  # tsc --noEmit for every package
 ## CLI usage
 
 ```bash
-node packages/cli/dist/index.js --version
+npm run build --workspace=@orphanote/cli   # builds packages/cli/dist/index.js
+
+# Index the vault and report orphan notes (writes <vault>/.orphanote/report.json)
+node packages/cli/dist/index.js scan --vault <vault> --json
+
+# Rank link candidates for orphan notes, with explainable reasons
+node packages/cli/dist/index.js suggest --vault <vault> --limit 3
+
+# Preview patches without writing (dry-run diff), then apply for real
+node packages/cli/dist/index.js apply --vault <vault> --dry-run --source notes/gamma.md --target notes/alpha.md
+node packages/cli/dist/index.js apply --vault <vault> --all --strategy section
+
+# Restore the last applied file(s) from the undo journal
+node packages/cli/dist/index.js undo --vault <vault> --count 1
+
+# Re-scan on file changes (debounced), printing the orphan report
+node packages/cli/dist/index.js watch --vault <vault>
 ```
 
-The `scan`, `suggest`, `apply`, `undo`, and `watch` commands are wired up in later steps.
+Every command writes a JSON report to `<vault>/.orphanote/report.json` (override with `--report <path>`); `--json` prints the same report to stdout. `apply` records an undo journal at `<vault>/.orphanote/undo.json` that `undo` replays.
 
 ## Web UI usage
 
