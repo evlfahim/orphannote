@@ -43,11 +43,15 @@ node packages/cli/dist/index.js apply --vault <vault> --all --strategy section
 # Restore the last applied file(s) from the undo journal
 node packages/cli/dist/index.js undo --vault <vault> --count 1
 
-# Re-scan on file changes (debounced), printing the orphan report
-node packages/cli/dist/index.js watch --vault <vault>
+# Re-index changed files on edit (chokidar + mtime cache), printing the orphan report
+node packages/cli/dist/index.js watch --vault <vault> --interval 300
 ```
 
 Every command writes a JSON report to `<vault>/.orphanote/report.json` (override with `--report <path>`); `--json` prints the same report to stdout. `apply` records an undo journal at `<vault>/.orphanote/undo.json` that `undo` replays.
+
+### Incremental reindexing
+
+`scan` and `watch` keep an mtime/size cache at `<vault>/.orphanote/cache.json`. On each pass only files whose stat changed are re-read; unchanged files are reused from the cache, so re-indexing a large vault after a small edit stays fast. The cache is versioned and self-healing: a missing or malformed cache simply triggers a full index. `watch` uses chokidar with write-stability detection and a debounce (`--interval <ms>`, default 300), and prints each `changed:`/`removed:` file plus the refreshed orphan list on every pass.
 
 ## Configuration (`.orphanrc.json`)
 

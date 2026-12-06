@@ -7,17 +7,19 @@
  *   suggest — rank link candidates for orphan notes with reasons
  *   apply   — apply candidates (one-click link) with dry-run diff preview
  *   undo    — restore the last N applied files from the undo journal
- *   watch   — re-scan on file changes (chokidar) and report orphans
+ *   watch   — re-index changed files (chokidar + mtime cache) and report orphans
  */
 
 import { Command } from "commander";
-import { watch as fsWatch } from "node:fs";
+import { watch as chokidarWatch } from "chokidar";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import {
   applyCandidates,
+  index,
   indexVault,
+  indexVaultIncremental,
   loadConfig,
   makeIgnorePredicate,
   strategyFor,
@@ -29,9 +31,11 @@ import {
   type OrphanNoteConfig,
   type UndoEntry,
   type VaultAdapter,
+  type VaultIndex,
 } from "@orphanote/core";
 import { FsVaultAdapter } from "./vault.js";
 import { envelope, printJson, writeReport } from "./report.js";
+import { fsStatFn, loadCache, saveCache } from "./cache.js";
 
 /* ------------------------------------------------------------------ */
 /* Shared options                                                      */
@@ -78,6 +82,28 @@ function fail(message: string): never {
   process.exit(1);
 }
 
+/**
+ * Rebuild a usable VaultIndex from a persisted cache snapshot. The snapshot
+ * only stores mtime/size bookkeeping, so we re-read every listed file but
+ * keep the cached stats: unchanged files are then reused by the incremental
+ * indexer instead of being re-read.
+ */
+async function indexFromSnapshot(
+  adapter: VaultAdapter,
+  snapshot: { files: Record<string, { mtimeMs?: number; sizeBytes?: number }> },
+): Promise<VaultIndex> {
+  const files = [];
+  for (const [p, entry] of Object.entries(snapshot.files)) {
+    try {
+      const content = await adapter.readFile(p);
+      files.push({ path: p, content, mtimeMs: entry.mtimeMs, sizeBytes: entry.sizeBytes });
+    } catch {
+      // File vanished since the cache was written: drop it.
+    }
+  }
+  return index(files);
+}
+
 /* ------------------------------------------------------------------ */
 /* scan                                                                */
 /* ------------------------------------------------------------------ */
@@ -85,18 +111,34 @@ function fail(message: string): never {
 async function runScan(opts: CommonOpts): Promise<void> {
   const config = await loadVaultConfig(opts);
   const adapter = makeAdapter(opts, config);
-  const index = await indexVault(adapter, { rules: config.orphan });
+  const root = path.resolve(opts.vault);
+  const previous = await loadCache(root);
+  const result = await indexVaultIncremental(adapter, previous ? await indexFromSnapshot(adapter, previous) : null, {
+    rules: config.orphan,
+    isIgnored: makeIgnorePredicate(config.ignore),
+    stat: fsStatFn(root),
+  });
+  const index = result.index;
+  await saveCache(root, index);
   const report = envelope("scan", opts.vault, {
     notes: index.notes.size,
     codeFiles: index.code.size,
     links: index.links.length,
     orphans: index.orphans,
+    incremental: {
+      read: result.read.length,
+      reused: result.reused.length,
+      removed: result.removed.length,
+    },
   });
   const reportPath = await writeReport(opts.vault, report, opts.report);
   if (opts.json) {
     printJson(report);
   } else {
     process.stdout.write(`Indexed ${index.notes.size} notes, ${index.code.size} code files, ${index.links.length} links.\n`);
+    process.stdout.write(
+      `Incremental: ${result.read.length} file(s) read, ${result.reused.length} reused from cache, ${result.removed.length} removed.\n`,
+    );
     process.stdout.write(`${index.orphans.length} orphan notes:\n`);
     for (const o of index.orphans) {
       process.stdout.write(`  ${o.path}  [${o.kinds.join(", ")}] in=${o.inbound} out=${o.outbound} ${o.sizeBytes}B\n`);
@@ -238,7 +280,7 @@ async function readJournal(vault: string): Promise<UndoJournal> {
   const journal = new UndoJournal();
   try {
     const raw = await readFile(journalPath(vault), "utf8");
-    const file = JSON.parse(raw) as JournalFile;
+    const file: JournalFile = JSON.parse(raw) as JournalFile;
     for (const entry of file.entries) journal.record(entry);
   } catch {
     // No journal yet: start empty.
@@ -289,9 +331,10 @@ interface WatchOpts extends CommonOpts {
 }
 
 /**
- * Watch mode: re-index the vault whenever a file changes (debounced) and
- * print the orphan report. Uses node:fs.watch with a debounce so it works
- * everywhere chokidar's native bindings might not.
+ * Watch mode: chokidar watches the vault; on any change we re-index
+ * incrementally (only files whose mtime/size changed are re-read) and print
+ * the orphan report. The mtime cache lives at `<vault>/.orphanote/cache.json`
+ * so restarts also skip unchanged files.
  */
 async function runWatch(opts: WatchOpts): Promise<void> {
   const config = await loadVaultConfig(opts);
@@ -299,28 +342,54 @@ async function runWatch(opts: WatchOpts): Promise<void> {
   const adapter = makeAdapter(opts, config);
   const debounceMs = opts.interval !== undefined ? Number(opts.interval) : 300;
 
+  let previous: VaultIndex | null = null;
   let timer: NodeJS.Timeout | undefined;
   let scanning = false;
+  let dirty = false;
 
   const rescan = async (): Promise<void> => {
-    if (scanning) return;
+    if (scanning) {
+      dirty = true;
+      return;
+    }
     scanning = true;
     try {
-      const index = await indexVault(adapter, { rules: config.orphan });
+      const result = await indexVaultIncremental(adapter, previous, {
+        rules: config.orphan,
+        isIgnored: makeIgnorePredicate(config.ignore),
+        stat: fsStatFn(root),
+      });
+      previous = result.index;
+      await saveCache(root, result.index);
       const report = envelope("watch", opts.vault, {
-        notes: index.notes.size,
-        orphans: index.orphans,
+        notes: result.index.notes.size,
+        orphans: result.index.orphans,
+        incremental: {
+          read: result.read,
+          reused: result.reused.length,
+          removed: result.removed,
+        },
       });
       await writeReport(opts.vault, report, opts.report);
       const stamp = new Date().toISOString();
-      process.stdout.write(`[${stamp}] reindexed: ${index.notes.size} notes, ${index.orphans.length} orphans\n`);
-      for (const o of index.orphans) {
+      const changed = result.read.length + result.removed.length;
+      process.stdout.write(
+        `[${stamp}] reindexed: ${result.index.notes.size} notes, ${result.index.orphans.length} orphans` +
+          ` (${changed} file(s) changed, ${result.reused.length} reused)\n`,
+      );
+      for (const p of result.read) process.stdout.write(`  changed: ${p}\n`);
+      for (const p of result.removed) process.stdout.write(`  removed: ${p}\n`);
+      for (const o of result.index.orphans) {
         process.stdout.write(`  ${o.path}  [${o.kinds.join(", ")}]\n`);
       }
     } catch (err) {
       process.stderr.write(`watch: reindex failed: ${String(err)}\n`);
     } finally {
       scanning = false;
+      if (dirty) {
+        dirty = false;
+        timer = setTimeout(() => void rescan(), debounceMs);
+      }
     }
   };
 
@@ -332,14 +401,19 @@ async function runWatch(opts: WatchOpts): Promise<void> {
   process.stdout.write(`Watching ${root} for changes (Ctrl+C to stop)...\n`);
   await rescan();
 
-  const watcher = fsWatch(root, { recursive: true }, (_event, filename) => {
-    const rel = filename ? filename.toString() : "";
-    if (rel.startsWith(".orphanote")) return; // ignore our own report writes
+  const watcher = chokidarWatch([root], {
+    ignoreInitial: true,
+    awaitWriteFinish: { stabilityThreshold: 100, pollInterval: 50 },
+    ignored: (p: string): boolean => p.includes(`${path.sep}.orphanote${path.sep}`) || p.startsWith(`${root}${path.sep}.orphanote`),
+  });
+  watcher.on("all", (_event: string, filename: string) => {
+    const rel = path.relative(root, filename);
+    if (rel.startsWith(".orphanote")) return; // ignore our own report/cache writes
     onChange();
   });
 
   const stop = (): void => {
-    watcher.close();
+    void watcher.close();
     if (timer) clearTimeout(timer);
     process.stdout.write("Stopped watching.\n");
     process.exit(0);
@@ -407,7 +481,7 @@ program
 
 program
   .command("watch")
-  .description("Re-scan on file changes and report orphans")
+  .description("Re-index changed files (chokidar + mtime cache) and report orphans")
   .requiredOption("--vault <path>", "vault directory")
   .option("--json", "print the JSON report to stdout")
   .option("--report <path>", "report file path")

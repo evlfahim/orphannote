@@ -11,6 +11,7 @@ export * from "./types.js";
 export * from "./config.js";
 export * from "./parse.js";
 export * from "./indexer.js";
+export * from "./cache.js";
 export * from "./suggest.js";
 export * from "./apply.js";
 
